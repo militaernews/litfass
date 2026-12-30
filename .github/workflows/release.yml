@@ -33,10 +33,12 @@ jobs:
           bun install --frozen-lockfile
           bun run build
           bun test src
-      - name: Test the Python package
+      - name: Test the Python package, feed server and schema
         run: |
-          pip install ./python pytest pytest-asyncio
-          cd python && python -m pytest -q
+          pip install ./python -r server/requirements.txt pytest pytest-asyncio pytest-aiohttp check-jsonschema
+          (cd python && python -m pytest -q)
+          (cd server && python -m pytest -q)
+          check-jsonschema --schemafile feed.schema.json examples/feed.json
       - name: Pack both packages
         run: |
           mkdir -p release
