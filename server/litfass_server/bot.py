@@ -456,7 +456,10 @@ def apply_ad_input(store: Store, ad: dict, kind: str, text: str, lang: str = "en
     if kind == "texts":
         lines = [line.strip() for line in text.splitlines() if line.strip()]
         if len(lines) == 1 and lines[0].endswith(" -") and LANG.match(lines[0][:-2].strip()):
-            store.delete_text(ad["id"], lines[0][:-2].strip())
+            remove = lines[0][:-2].strip()
+            if remove == "en":
+                return t(lang, "e_en_required")
+            store.delete_text(ad["id"], remove)
             return None
         if len(lines) != 4 or not LANG.match(lines[0]):
             return t(lang, "e_four_lines")
@@ -775,9 +778,9 @@ async def on_successful_payment(update: Update, context: ContextTypes.DEFAULT_TY
 
 async def terms_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     await update.effective_message.reply_text(
-        "Paid campaigns: a one-time Stars activation fee and one Star per click, credited to the placement that showed the advert."
+        "Paid campaigns: a one-time Stars activation fee and the placement's price per click (at least one Star), credited to the placement that showed the advert."
         if lang_of(update) == "en"
-        else "Bezahlte Anzeigen: einmalige Stars-Aktivierung und ein Star pro Klick, gutgeschrieben an den Werbeplatz."
+        else "Bezahlte Anzeigen: einmalige Stars-Aktivierung und der Klickpreis des Werbeplatzes (mindestens ein Star), gutgeschrieben an den Werbeplatz."
     )
 
 

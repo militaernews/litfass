@@ -68,11 +68,23 @@ def test_admin_inputs(store):
     assert apply_ad_input(store, ad, "sched", "2026-12-01 2027-01-07") is None
     assert apply_ad_input(store, ad, "sched", "2027-01-07 2026-12-01") is not None
     assert apply_ad_input(store, ad, "url", "http://insecure") is not None
+    assert apply_ad_input(store, ad, "texts", "en\nTitle\nBody\nGo") is None
     ad = store.get_ad(ad_id)
     assert ad["text"]["de"]["cta"] == "Los"
     assert ad["style"] == {"background": "#000000", "color": "#ffffff", "accent": "#ff0000"}
     assert (ad["start"], ad["end"]) == ("2026-12-01", "2027-01-07")
     assert apply_ad_input(store, ad, "texts", "de -") is None
+    assert "de" not in store.get_ad(ad_id)["text"]
+
+
+def test_bot_cannot_delete_english_text(store):
+    ad_id = store.create_ad("https://t.me/x")
+    store.set_text(ad_id, "en", "Title", "Body", "Go")
+    store.set_text(ad_id, "de", "Titel", "Text", "Los")
+    ad = store.get_ad(ad_id)
+    assert apply_ad_input(store, ad, "texts", "en -") is not None
+    assert "en" in store.get_ad(ad_id)["text"]
+    assert apply_ad_input(store, store.get_ad(ad_id), "texts", "de -") is None
     assert "de" not in store.get_ad(ad_id)["text"]
 
 
