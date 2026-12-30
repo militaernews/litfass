@@ -106,9 +106,8 @@ def _parse(data: dict, current: dict | None) -> tuple[dict, dict, str | None]:
             if value is not None and (not isinstance(value, str) or len(value) > 8):
                 return {}, {}, "emoji is too long"
         elif key == "video":
-            direct = isinstance(value, str) and value.startswith("https://") and value.lower().split("?")[0].endswith((".mp4", ".webm", ".gif"))
-            if value is not None and not (isinstance(value, str) and (VIDEO_POST.match(value) or direct)):
-                return {}, {}, "video must be a Telegram post or a direct media link"
+            if value is not None and not (isinstance(value, str) and VIDEO_POST.match(value)):
+                return {}, {}, "video must be a Telegram post link"
         elif key == "taskChat":
             if value is not None and (
                 not isinstance(value, str)
@@ -149,7 +148,7 @@ def _parse(data: dict, current: dict | None) -> tuple[dict, dict, str | None]:
                     return {}, {}, f"unknown style field: {name}"
                 style[name] = colour
             value = {**(current or {}).get("style", {}), **style}
-        fields[key] = value
+        fields["task_chat" if key == "taskChat" else key] = value
 
     texts: dict = {}
     if "text" in data:
@@ -163,6 +162,8 @@ def _parse(data: dict, current: dict | None) -> tuple[dict, dict, str | None]:
                 if not isinstance(value, str) or not value.strip() or len(value) > MAX_TEXT[field]:
                     return {}, {}, f"{lang}.{field} is empty or too long"
             texts[lang] = {field: text[field] for field in ("title", "body", "cta")}
+        if "en" not in texts:
+            return {}, {}, "text needs an en entry"
     return fields, texts, None
 
 
@@ -255,25 +256,63 @@ async def handle(store: Store, admins: set[int], token: str, request: web.Reques
         publisher = store.get_publisher(int(data.get("id", 0) or 0))
         if not publisher or (not admin and publisher["owner_id"] != uid):
             return _error("forbidden" if publisher else "not found", 403 if publisher else 404)
-        if "allow_free" in data and not isinstance(data["allow_free"], bool):
-            return _error("allow_free must be a boolean")
-        store.update_publisher(publisher["id"], **{key: data[key] for key in PUBLISHER_FIELDS if key in data})
+        owner_fields = {"name", "kind", "categories", "allow_free", "price_per_click", "boost_only"}
+        allowed = set(PUBLISHER_FIELDS) if admin else owner_fields
+        updates: dict = {}
+        for key in PUBLISHER_FIELDS:
+            if key not in data:
+                continue
+            if key not in allowed:
+                return _error(f"{key} can only be changed by an admin", 403)
+            value = data[key]
+            if key in ("blocked", "allow_free", "boost_only"):
+                if isinstance(value, bool):
+                    value = int(value)
+                elif isinstance(value, int) and value in (0, 1):
+                    pass
+                else:
+                    return _error(f"{key} must be a boolean")
+            elif key == "price_per_click":
+                if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= 1000:
+                    return _error("price_per_click must be an integer between 1 and 1000")
+            elif key == "audience_size":
+                if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= 10**9:
+                    return _error("audience_size must be a non-negative integer")
+            elif key == "name":
+                if not isinstance(value, str) or not value.strip() or len(value) > 80:
+                    return _error("name must be a non-empty string of at most 80 characters")
+                value = value.strip()
+            elif key == "kind":
+                if not isinstance(value, str) or not value:
+                    return _error("kind must be a string")
+            elif key == "categories":
+                if not isinstance(value, list) or any(not isinstance(item, str) for item in value):
+                    return _error("categories must be a list of strings")
+            updates[key] = value
+        store.update_publisher(publisher["id"], **updates)
         return web.json_response({"ok": True})
 
     if action == "create_ad":
         fields, texts, error = _parse(data, None)
         if error:
             return _error(error)
-        if "url" not in fields or not texts:
+        if "url" not in fields or "en" not in texts:
             return _error("url and an en text are required")
         paid = bool(fields.get("paid", False))
-        if paid and not store.spend_stars(uid, ACTIVATION_STARS):
+        if paid and store.stars(uid) < ACTIVATION_STARS:
             return _error("not enough Stars", 402)
         ad_id = store.create_ad(fields.pop("url"), uid)
-        if fields:
-            store.update_ad(ad_id, **fields)
-        for lang, text in texts.items():
-            store.set_text(ad_id, lang, **text)
+        try:
+            if fields:
+                store.update_ad(ad_id, **fields)
+            for lang, text in texts.items():
+                store.set_text(ad_id, lang, **text)
+        except ValueError:
+            store.delete_ad(ad_id)
+            return _error("invalid advert fields")
+        if paid and not store.spend_stars(uid, ACTIVATION_STARS):
+            store.delete_ad(ad_id)
+            return _error("not enough Stars", 402)
         return web.json_response({"ok": True, "id": ad_id})
 
     ad_id = str(data.get("id", ""))

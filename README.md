@@ -175,12 +175,12 @@ checkout of this repository with `litfass/server` as the working directory. The 
 
 ## Manager on the site
 
-The MilitärNews site (`frontend/` in this repository) has the manager at `/litfass`: adverts (create,
+The MilitärNews site (`frontend/` in the militaernews/mn-sv repository) has the manager at `/litfass`: adverts (create,
 edit, boost, delete), placements (free adverts, price per click, boost only) and statistics.
 
 - **Sign-in.** The page uses the site's own login. Signed-out visitors see a short intro and a sign-in
-  link; accounts without Telegram (Google only) are told to sign in with Telegram, because adverts,
-  placements and Stars belong to a Telegram user.
+  link. Adverts, placements and Stars are tied to the account id: Telegram accounts use their Telegram
+  user id, other accounts a stable negative id derived by the site.
 - **Server to server.** The browser talks to the site's `POST /api/litfass`. The site forwards each
   action to `POST /litfass/v1/admin/ui` on the feed server with the shared secret
   `x-litfass-site-token` and the viewer's Telegram id in `x-litfass-uid` (plus `x-litfass-username` and
@@ -197,12 +197,13 @@ repository) and `LITFASS_SITE_TOKEN` (the same secret as on the server).
 
 ## Development
 
-From the repository root:
+From this repository root:
 
 ```sh
-bun run test:litfass        # web package (src/)
-bun run test:litfass:py     # Python package and server (needs their requirements and pytest-asyncio, pytest-aiohttp)
-cd litfass && bun install && bun run build   # dist/ is committed so git installs need no build step
+bun test src                # web package
+(cd python && python3 -m pytest -q)   # Python package
+(cd server && python3 -m pytest -q)   # bot and feed server
+bun install && bun run build  # dist/ is committed so git installs need no build step
 ```
 
 CI runs the web, Python and server tests and validates the example feed against the schema.

@@ -83,6 +83,44 @@ async def test_ad_crud_and_validation() -> None:
     assert json.loads((await call(store, {"action": "list_ads"})).text)["ads"] == []
 
 
+async def test_publishers_only_admins_can_block_and_fields_are_validated() -> None:
+    store = Store(":memory:")
+    publisher = store.create_publisher(7, "Chat", "channel", ["news"])
+    body = {"action": "set_publisher", "id": publisher["id"], "blocked": True}
+    assert (await call(store, body, signed(7))).status == 403
+    assert store.get_publisher(publisher["id"])["blocked"] == 0
+    assert (await call(store, body, signed(7), admins={42})).status == 403
+    assert (await call(store, body, signed(42))).status == 200
+    assert store.get_publisher(publisher["id"])["blocked"] == 1
+    assert (await call(store, {"action": "set_publisher", "id": publisher["id"], "blocked": False}, signed(42))).status == 200
+    assert store.get_publisher(publisher["id"])["blocked"] == 0
+    # Owners may change their own rules, but invalid values are refused.
+    assert (await call(store, {"action": "set_publisher", "id": publisher["id"], "price_per_click": 0}, signed(7))).status == 400
+    assert (await call(store, {"action": "set_publisher", "id": publisher["id"], "price_per_click": 3, "allow_free": False}, signed(7))).status == 200
+    saved = store.get_publisher(publisher["id"])
+    assert saved["price_per_click"] == 3 and saved["allow_free"] == 0
+
+
+async def test_task_chat_is_stored_and_english_text_cannot_be_removed() -> None:
+    store = Store(":memory:")
+    body = {
+        "action": "create_ad",
+        "url": "https://t.me/x",
+        "taskChat": "@examplechannel",
+        "text": {
+            "en": {"title": "T", "body": "B", "cta": "Go"},
+            "de": {"title": "T", "body": "B", "cta": "Los"},
+        },
+    }
+    response = await call(store, body)
+    assert response.status == 200
+    ad_id = json.loads(response.text)["id"]
+    assert store.get_ad(ad_id)["task_chat"] == "@examplechannel"
+    assert (await call(store, {"action": "update_ad", "id": ad_id, "text": {"de": {"title": "T", "body": "B", "cta": "Los"}}})).status == 400
+    assert "en" in store.get_ad(ad_id)["text"]
+    assert (await call(store, {"action": "update_ad", "id": ad_id, "video": "https://cdn.example/x.mp4"})).status == 400
+
+
 async def test_stars_and_free_opt_in() -> None:
     store = Store(":memory:")
     publisher = store.create_publisher(7, "Chat", "channel", [])

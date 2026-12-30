@@ -90,6 +90,24 @@ async def test_http_feed(aiohttp_client, store):
     assert (await client.get(f"/v1/feed/{publisher['key']}")).status == 404
 
 
+async def test_http_clicks_use_the_placement_price_and_refuse_foreign_ads(aiohttp_client, store):
+    ad_id = store.create_ad("https://t.me/x", 42)
+    store.set_text(ad_id, "en", "Title", "Body", "Go")
+    store.update_ad(ad_id, paused=0, categories=["news"], paid=1)
+    store.credit_stars(42, 20, "charge")
+    publisher = store.create_publisher(42, "News", "web", ["news"])
+    store.update_publisher(publisher["id"], price_per_click=3)
+    foreign = store.create_publisher(99, "Gaming", "web", ["gaming"])
+    client = await aiohttp_client(make_app(store, None, URL))
+    url = f"/v1/event/{publisher['key']}"
+    # A placement only reports ads that fit its content.
+    assert (await (await client.post(f"/v1/event/{foreign['key']}", json={"ad": ad_id, "event": "click"})).json())["counted"] == 0
+    assert store.stars(42) == 20
+    assert (await (await client.post(url, json={"ad": ad_id, "event": "click"})).json())["counted"] == 1
+    assert store.stars(42) == 17
+    assert store.earnings(publisher["id"]) == 3
+
+
 async def test_http_events_count_daily_totals(aiohttp_client, store):
     ad_id = live_ad(store)
     publisher = store.create_publisher(1, "P", "web", [])

@@ -13,7 +13,7 @@ from telegram.error import TelegramError
 from telegram import Bot
 
 from litfass_server.api import authenticate, handle as handle_ui
-from litfass_server.feed import build_feed
+from litfass_server.feed import build_feed, fits
 from litfass_server.pricing import CLICK_STARS
 from litfass_server.video import serve as serve_video
 import hmac
@@ -68,14 +68,16 @@ def make_app(
         if not allow(publisher["key"], len(items)):
             return web.json_response({"error": "too many events"}, status=429, headers=CORS)
         day = datetime.now(timezone.utc).date().isoformat()
-        known: dict[str, bool] = {}
+        known: dict[str, dict | None] = {}
         counted = 0
+        click_price = max(1, int(publisher.get("price_per_click") or CLICK_STARS))
         for ad_id, name in items:
             if ad_id not in known:
-                known[ad_id] = store.get_ad(ad_id) is not None
-            if not known[ad_id]:
+                ad = store.get_ad(ad_id)
+                known[ad_id] = ad if ad and fits(ad, publisher) else None
+            if known[ad_id] is None:
                 continue
-            if name == "click" and not store.charge_click(ad_id, publisher["id"], CLICK_STARS):
+            if name == "click" and not store.charge_click(ad_id, publisher["id"], click_price):
                 continue
             store.count(day, ad_id, publisher["id"], name)
             counted += 1
