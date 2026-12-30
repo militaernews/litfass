@@ -13,7 +13,7 @@ from telegram.error import TelegramError
 from telegram import Bot
 
 from litfass_server.api import authenticate, handle as handle_ui
-from litfass_server.feed import build_feed, eligible
+from litfass_server.feed import ad_variant, build_feed, eligible
 from litfass_server.pricing import CLICK_STARS
 from litfass_server.video import serve as serve_video
 import hmac
@@ -80,7 +80,7 @@ def make_app(
                 continue
             if name == "click" and not store.charge_click(ad_id, publisher["id"], click_price):
                 continue
-            store.count(day, ad_id, publisher["id"], name)
+            store.count(day, ad_id, publisher["id"], name, variant=ad_variant(known[ad_id], day))
             counted += 1
         return web.json_response({"counted": counted}, headers=CORS)
 
@@ -147,7 +147,7 @@ def make_app(
         day = moment.date().isoformat()
         counted = store.mark_task(day, ad_id, init["user"]["id"])
         if counted:
-            store.count(day, ad_id, publisher["id"], "reward")
+            store.count(day, ad_id, publisher["id"], "reward", variant=ad_variant(ad, day))
         return web.json_response({"ok": True, "joined": True, "counted": counted}, headers=CORS)
 
     async def media(request: web.Request) -> web.Response:

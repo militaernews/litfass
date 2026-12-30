@@ -570,11 +570,19 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             await ask("new_url", None, t(lg, "ask_new_url"))
         elif data == "stats":
             campaigns = campaign_report(c.store, None if admin else user_id)
-            text = t(lg, "campaigns_title") + "\n" + (
-                "\n".join(f"• {escape(camp['title'])}: {camp['views']} 👁 · {camp['clicks']} 👆 · {camp['ctr']}% CTR" for camp in campaigns)
-                if campaigns
-                else t(lg, "campaigns_empty")
-            )
+            lines = []
+            for camp in campaigns:
+                lines.append(f"• {escape(camp['title'])}: {camp['views']} 👁 · {camp['clicks']} 👆 · {camp['ctr']}% CTR")
+                variants = camp.get("variants")
+                if variants:
+                    parts = [
+                        f"{key.upper()}: {variants[key]['clicks']}/{variants[key]['views']} ({variants[key]['ctr']}%)"
+                        for key in ("a", "b")
+                        if key in variants and (variants[key]["views"] or variants[key]["clicks"])
+                    ]
+                    if parts:
+                        lines.append("  " + " · ".join(parts))
+            text = t(lg, "campaigns_title") + "\n" + ("\n".join(lines) if lines else t(lg, "campaigns_empty"))
             await show(text, Markup([[Button(t(lg, "b_main_menu"), callback_data="menu")]]))
         elif data == "ads" and not admin:
             await show(*ads_list(c.store, lg, user_id))

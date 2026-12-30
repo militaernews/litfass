@@ -42,6 +42,21 @@ STYLE_PRESETS: dict[str, dict[str, str]] = {
 }
 
 
+def variant_for(ad: dict, day: str) -> str:
+    """The A/B creative served for `ad` on UTC `day`, matching the TypeScript and Python packages."""
+    value = f"{ad['id']}:{day}".encode("utf-8")
+    hash_value = 0x811C9DC5
+    for byte in value:
+        hash_value ^= byte
+        hash_value = (hash_value * 0x01000193) & 0xFFFFFFFF
+    return "b" if hash_value % 2 else "a"
+
+
+def ad_variant(ad: dict, day: str) -> str | None:
+    """The A/B variant for counting an event, or None for adverts without an alternate creative."""
+    return variant_for(ad, day) if ad.get("ab") else None
+
+
 def fits(ad: dict, publisher: dict) -> bool:
     """An advert without categories runs everywhere; a publisher without categories takes every advert."""
     return not ad["categories"] or not publisher["categories"] or bool(set(ad["categories"]) & set(publisher["categories"]))

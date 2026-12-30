@@ -54,6 +54,18 @@ CREATE TABLE IF NOT EXISTS stats (
 -- starts with the day and cannot serve them.
 CREATE INDEX IF NOT EXISTS stats_publisher_day ON stats (publisher_id, day);
 CREATE INDEX IF NOT EXISTS stats_ad_day ON stats (ad_id, day);
+-- A/B creative totals beside the combined totals, same daily granularity
+CREATE TABLE IF NOT EXISTS variant_stats (
+    day TEXT NOT NULL,
+    ad_id TEXT NOT NULL,
+    publisher_id INTEGER NOT NULL,
+    variant TEXT NOT NULL,
+    event TEXT NOT NULL,
+    count INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (day, ad_id, publisher_id, variant, event)
+);
+CREATE INDEX IF NOT EXISTS variant_stats_ad_day ON variant_stats (ad_id, day);
+CREATE INDEX IF NOT EXISTS variant_stats_publisher_day ON variant_stats (publisher_id, day);
 CREATE TABLE IF NOT EXISTS publishers (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     key TEXT NOT NULL UNIQUE,
@@ -253,7 +265,9 @@ class Store:
 
     # Stats --------------------------------------------------------------------------------------
 
-    def count(self, day: str, ad_id: str, publisher_id: int, event: str, amount: int = 1) -> None:
+    def count(
+        self, day: str, ad_id: str, publisher_id: int, event: str, amount: int = 1, variant: str | None = None
+    ) -> None:
         if event not in EVENTS:
             raise ValueError(f"unknown event {event}")
         with self.db:
@@ -262,6 +276,12 @@ class Store:
                 "ON CONFLICT (day, ad_id, publisher_id, event) DO UPDATE SET count = count + excluded.count",
                 (day, ad_id, publisher_id, event, amount),
             )
+            if variant in ("a", "b"):
+                self.db.execute(
+                    "INSERT INTO variant_stats (day, ad_id, publisher_id, variant, event, count) VALUES (?, ?, ?, ?, ?, ?) "
+                    "ON CONFLICT (day, ad_id, publisher_id, variant, event) DO UPDATE SET count = count + excluded.count",
+                    (day, ad_id, publisher_id, variant, event, amount),
+                )
 
     # Join tasks -----------------------------------------------------------------------------------
 
@@ -370,4 +390,37 @@ class Store:
         result: dict = {}
         for row in rows:
             result.setdefault(row["grp"], {e: 0 for e in EVENTS})[row["event"]] = row["n"]
+        return result
+
+    def variant_totals(
+        self,
+        since: str,
+        *,
+        ad_id: str | None = None,
+        publisher_id: int | None = None,
+        ad_ids: list[str] | None = None,
+        publisher_ids: list[int] | None = None,
+    ) -> dict:
+        """Per-variant event totals since a day: {ad_id: {variant: {event: count}}}."""
+        where, params = ["day >= ?"], [since]
+        if ad_id is not None:
+            where.append("ad_id = ?")
+            params.append(ad_id)
+        if publisher_id is not None:
+            where.append("publisher_id = ?")
+            params.append(publisher_id)
+        if ad_ids is not None:
+            where.append("ad_id IN (%s)" % ",".join("?" for _ in ad_ids) if ad_ids else "1=0")
+            params.extend(ad_ids)
+        if publisher_ids is not None:
+            where.append("publisher_id IN (%s)" % ",".join("?" for _ in publisher_ids) if publisher_ids else "1=0")
+            params.extend(publisher_ids)
+        rows = self.db.execute(
+            f"SELECT ad_id, variant, event, SUM(count) AS n FROM variant_stats WHERE {' AND '.join(where)} "
+            "GROUP BY ad_id, variant, event",
+            params,
+        )
+        result: dict = {}
+        for row in rows:
+            result.setdefault(row["ad_id"], {}).setdefault(row["variant"], {e: 0 for e in EVENTS})[row["event"]] = row["n"]
         return result

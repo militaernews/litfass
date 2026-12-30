@@ -19,6 +19,30 @@ def rate(clicks: int, views: int) -> str:
     return f"{clicks / views * 100:.1f}%" if views else "–"
 
 
+def _ctr(events: dict) -> float:
+    return round(events["click"] / events["view"] * 100, 1) if events["view"] else 0.0
+
+
+def variants_of(ad_id: str, ad: dict | None, per_variant: dict, *, result: bool = False) -> dict | None:
+    """A/B totals for one advert, or None when it has no alternate creative and no variant data."""
+    if not (ad and ad.get("ab")) and ad_id not in per_variant:
+        return None
+    raw = per_variant.get(ad_id, {})
+    out = {}
+    for variant in ("a", "b"):
+        events = {**{"view": 0, "click": 0, "reward": 0}, **raw.get(variant, {})}
+        if result:
+            out[variant] = {
+                "views": events["view"],
+                "clicks": events["click"],
+                "rewards": events["reward"],
+                "ctr": _ctr(events),
+            }
+        else:
+            out[variant] = {**events, "ctr": _ctr(events)}
+    return out
+
+
 def summary(events: dict | None, lang: str = "en") -> str:
     events = events or {"view": 0, "click": 0, "reward": 0}
     return (
@@ -42,11 +66,18 @@ def publisher_report(store: Store, publisher: dict, today: date | None = None) -
     empty = {"view": 0, "click": 0, "reward": 0}
     per_day = store.totals(since(30, today), by="day", **scope)
     per_ad = store.totals(since(30, today), by="ad_id", **scope)
-    titles = {}
+    per_variant = store.variant_totals(since(30, today), **scope)
+    ads_by_id = {}
     for ad_id in per_ad:
-        ad = store.get_ad(ad_id)
+        ads_by_id[ad_id] = store.get_ad(ad_id)
+    ads = []
+    for ad_id, events in per_ad.items():
+        ad = ads_by_id.get(ad_id)
         text = (ad or {}).get("text", {}).get("en")
-        titles[ad_id] = text["title"] if text else None
+        variants = variants_of(ad_id, ad, per_variant)
+        ads.append(
+            {"id": ad_id, "title": text["title"] if text else None, **events, **({"variants": variants} if variants else {})}
+        )
     return {
         "placement": publisher["name"],
         "totals": {
@@ -57,11 +88,7 @@ def publisher_report(store: Store, publisher: dict, today: date | None = None) -
             {"day": day, **per_day.get(day, empty)}
             for day in ((today - timedelta(days=offset)).isoformat() for offset in range(29, -1, -1))
         ],
-        "ads": sorted(
-            ({"id": ad_id, "title": titles[ad_id], **events} for ad_id, events in per_ad.items()),
-            key=lambda item: item["view"],
-            reverse=True,
-        ),
+        "ads": sorted(ads, key=lambda item: item["view"], reverse=True),
     }
 
 
@@ -73,6 +100,7 @@ def network_report(store: Store, today: date | None = None) -> dict:
     per_day = store.totals(start, by="day")
     per_ad = store.totals(start, by="ad_id")
     per_publisher = store.totals(start, by="publisher_id")
+    per_variant = store.variant_totals(start)
     ads = store.list_ads()
     publishers = store.publishers()
     return {
@@ -88,6 +116,11 @@ def network_report(store: Store, today: date | None = None) -> dict:
                 "live": not ad["paused"],
                 "categories": ad["categories"],
                 **per_ad.get(ad["id"], empty),
+                **(
+                    {"variants": variants_of(ad["id"], ad, per_variant)}
+                    if variants_of(ad["id"], ad, per_variant)
+                    else {}
+                ),
             }
             for ad in ads
         ],
@@ -141,12 +174,14 @@ def deep_report(store: Store, days: int = 30, owner_id: int | None = None, today
     ]
 
     per_ad = store.totals(start, by="ad_id", **scope)
+    per_variant = store.variant_totals(start, **scope)
     ad_rows = []
     for ad_id, events in sorted(per_ad.items(), key=lambda item: item[1]["view"], reverse=True):
         ad = ads.get(ad_id)
         if ad is None and owner_id is not None:
             continue
         title = (ad or {}).get("text", {}).get("en", {}).get("title") or ad_id
+        variants = variants_of(ad_id, ad, per_variant, result=True)
         ad_rows.append(
             {
                 "id": ad_id,
@@ -155,6 +190,7 @@ def deep_report(store: Store, days: int = 30, owner_id: int | None = None, today
                 "clicks": events["click"],
                 "rewards": events["reward"],
                 "ctr": round(events["click"] / events["view"] * 100, 1) if events["view"] else 0.0,
+                **({"variants": variants} if variants else {}),
             }
         )
 

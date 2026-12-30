@@ -189,6 +189,57 @@ async def test_http_events_count_daily_totals(aiohttp_client, store):
     assert totals == {"view": 2, "click": 1, "reward": 0}
 
 
+def test_variant_for_matches_the_web_and_python_packages():
+    from litfass_server.feed import variant_for
+
+    assert variant_for({"id": "abc"}, "2026-06-01") == "a"
+    assert variant_for({"id": "abc"}, "2026-06-02") == "b"
+    assert variant_for({"id": "channel-7"}, "2026-12-30") == "a"
+
+
+async def test_events_count_ab_variants_and_reports_break_them_down(aiohttp_client, store):
+    from datetime import date
+
+    from litfass_server.api import campaign_report
+    from litfass_server.feed import ad_variant, variant_for
+    from litfass_server.stats import deep_report, publisher_report
+
+    ad_id = live_ad(store, ab={"title": "Alt", "body": "Alt body", "cta": "Go alt"})
+    plain_id = live_ad(store)
+    publisher = store.create_publisher(1, "Placement", "web", [])
+    today = date.today()
+    day = today.isoformat()
+    variant = variant_for(store.get_ad(ad_id), day)
+    other = "b" if variant == "a" else "a"
+    store.count(day, ad_id, publisher["id"], "view", 10, variant=variant)
+    store.count(day, ad_id, publisher["id"], "click", 2, variant=variant)
+    store.count(day, ad_id, publisher["id"], "view", 4)
+    store.count(day, plain_id, publisher["id"], "view", 3)
+    totals = store.variant_totals("2000-01-01")
+    assert totals[ad_id][variant] == {"view": 10, "click": 2, "reward": 0}
+    assert plain_id not in totals
+
+    report = deep_report(store, 30)
+    row = next(ad for ad in report["ads"] if ad["id"] == ad_id)
+    assert row["variants"][variant] == {"views": 10, "clicks": 2, "rewards": 0, "ctr": 20.0}
+    assert row["variants"][other] == {"views": 0, "clicks": 0, "rewards": 0, "ctr": 0.0}
+    assert "variants" not in next(ad for ad in report["ads"] if ad["id"] == plain_id)
+    placement = publisher_report(store, publisher, today)
+    placement_row = next(ad for ad in placement["ads"] if ad["id"] == ad_id)
+    assert placement_row["variants"][variant]["view"] == 10
+    assert placement_row["variants"][variant]["ctr"] == 20.0
+    campaign = next(ad for ad in campaign_report(store) if ad["id"] == ad_id)
+    assert campaign["variants"][variant]["ctr"] == 20.0
+
+    # Events through the feed key also land in the variant breakdown for today's creative.
+    client = await aiohttp_client(make_app(store, None, URL))
+    url = f"/v1/event/{publisher['key']}"
+    assert (await (await client.post(url, json={"ad": ad_id, "event": "view"})).json())["counted"] == 1
+    assert ad_variant(store.get_ad(ad_id), day) == variant
+    assert store.variant_totals("2000-01-01")[ad_id][variant]["view"] == 11
+    assert store.variant_totals("2000-01-01")[ad_id][variant]["click"] == 2
+
+
 def test_overview_text(store):
     from datetime import date
 

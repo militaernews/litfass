@@ -20,7 +20,7 @@ from aiohttp import web
 
 from litfass_server.feed import CATEGORIES, PLACEMENTS, VARIANTS
 from litfass_server.pricing import ACTIVATION_STARS, BOOST_SECONDS, BOOST_STARS
-from litfass_server.stats import deep_report, network_report, publisher_report, since
+from litfass_server.stats import deep_report, network_report, publisher_report, since, variants_of
 from litfass_server.store import PUBLISHER_FIELDS, Store
 from litfass_server.video import POST as VIDEO_POST
 
@@ -188,10 +188,12 @@ def campaign_report(store: Store, owner_id: int | None = None, today: date | Non
     ids = [ad["id"] for ad in ads]
     month_by_ad = store.totals(since(30, today), ad_ids=ids, by="ad_id") if ids else {}
     week_by_ad = store.totals(since(7, today), ad_ids=ids, by="ad_id") if ids else {}
+    per_variant = store.variant_totals(since(30, today), ad_ids=ids) if ids else {}
     campaigns = []
     for ad in ads:
         month = month_by_ad.get(ad["id"], empty)
         week = week_by_ad.get(ad["id"], empty)
+        variants = variants_of(ad["id"], ad, per_variant, result=True)
         campaigns.append(
             {
                 "id": ad["id"],
@@ -204,6 +206,7 @@ def campaign_report(store: Store, owner_id: int | None = None, today: date | Non
                 "views7": week["view"],
                 "clicks7": week["click"],
                 "ctr": round(month["click"] / month["view"] * 100, 1) if month["view"] else 0.0,
+                **({"variants": variants} if variants else {}),
             }
         )
     return campaigns

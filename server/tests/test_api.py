@@ -183,6 +183,29 @@ def test_task_reward_once_per_user_and_day() -> None:
     assert store.task_done("2026-11-29", ad, 7) is False
 
 
+async def test_campaign_report_includes_ab_variants() -> None:
+    store = Store(":memory:")
+    result = await call(
+        store,
+        {
+            "action": "create_ad",
+            "url": "https://t.me/x",
+            "ab": {"title": "Alt", "body": "Alt body", "cta": "Alt go"},
+            "text": {"en": {"title": "Campaign", "body": "B", "cta": "Go"}},
+        },
+    )
+    ad_id = json.loads(result.text)["id"]
+    today = date.today().isoformat()
+    store.count(today, ad_id, 1, "view", 10, variant="a")
+    store.count(today, ad_id, 1, "click", 2, variant="a")
+    store.count(today, ad_id, 1, "view", 8, variant="b")
+    store.count(today, ad_id, 1, "click", 4, variant="b")
+    stats = json.loads((await call(store, {"action": "stats"})).text)
+    campaign = stats["campaigns"][0]
+    assert campaign["variants"]["a"] == {"views": 10, "clicks": 2, "rewards": 0, "ctr": 20.0}
+    assert campaign["variants"]["b"] == {"views": 8, "clicks": 4, "rewards": 0, "ctr": 50.0}
+
+
 async def test_campaign_report() -> None:
     store = Store(":memory:")
     store.credit_stars(42, 20, "charge")

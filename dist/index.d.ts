@@ -133,8 +133,8 @@ export type AdEvent = 'view' | 'click' | 'reward';
 /** The event endpoint that belongs to a feed URL (`…/v1/feed/<key>` → `…/v1/event/<key>`) */
 export declare function eventUrl(feedUrl: string): string;
 /**
- * Reports views, clicks and completed rewarded viewings. The server keeps daily totals per advert
- * and placement only. Events are batched and sent with sendBeacon (text/plain, no preflight).
+ * Reports views, clicks and completed rewarded viewings. The server keeps daily totals per advert,
+ * placement and A/B variant only. Events are batched and sent with sendBeacon (text/plain, no preflight).
  */
 export declare function createReporter(url: string, options?: {
     flushMs?: number;

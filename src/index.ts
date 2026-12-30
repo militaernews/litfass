@@ -369,8 +369,8 @@ export function eventUrl(feedUrl: string): string {
 }
 
 /**
- * Reports views, clicks and completed rewarded viewings. The server keeps daily totals per advert
- * and placement only. Events are batched and sent with sendBeacon (text/plain, no preflight).
+ * Reports views, clicks and completed rewarded viewings. The server keeps daily totals per advert,
+ * placement and A/B variant only. Events are batched and sent with sendBeacon (text/plain, no preflight).
  */
 export function createReporter(url: string, options: { flushMs?: number } = {}) {
 	let queue: { ad: string; event: AdEvent }[] = [];

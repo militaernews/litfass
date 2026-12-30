@@ -273,8 +273,8 @@ def _post(url: str, body: bytes, timeout: float) -> None:
 
 
 async def report_events(feed_url: str, events: Iterable[tuple[str, str]], timeout: float = 5) -> bool:
-    """Reports `(ad_id, "view" | "click" | "reward")` pairs; the server keeps daily totals only.
-    Returns False instead of raising when the server cannot be reached."""
+    """Reports `(ad_id, "view" | "click" | "reward")` pairs; the server keeps daily totals per
+    advert, placement and A/B variant only. Returns False instead of raising when unreachable."""
     import asyncio
     import json
 

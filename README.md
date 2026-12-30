@@ -10,7 +10,7 @@ litfass lives in its own repository at
 [militaernews/litfass](https://github.com/militaernews/litfass). The manager is a page of the
 MilitärNews site at `/litfass`.
 
-- **No ad network, no tracking.** Statistics are daily totals per advert and placement. No IP addresses,
+- **No ad network, no tracking.** Statistics are daily totals per advert, placement and A/B variant. No IP addresses,
   user ids or cookies, and no access log on the feed server.
 - **Managed in Telegram or on the site.** Create and style adverts in [@litfass_advertisement_bot](https://t.me/litfass_advertisement_bot)
   or on the site's `/litfass` page after signing in with Telegram.
@@ -103,7 +103,8 @@ Optional fields:
   deterministically per advert and UTC day (FNV-1a of `id:YYYY-MM-DD`), so every viewer of a placement
   sees the same creative for the day without tracking; other languages stay as they are. The feed
   builder merges partial manager input with `text.en`, and the schema requires a complete object in a
-  feed.
+  feed. Events and join rewards are counted under the day's variant as well, and the statistics
+  reports show views, clicks and click rate for A and B separately.
 - `trackId`: the server's tracking id; its feed URL carries appended `ltf` and UTM parameters.
 
 ## Server API
@@ -112,7 +113,7 @@ Optional fields:
 | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `GET /v1/feed/<key>`         | The placement's live feed, matched to its content and placement rules (paid/allow_free, boost_only, schedule); boosted first, cached 5 min (CORS open) |
 | `POST /v1/event/<key>`       | `{ ad, event }` or `{ events: [...] }` with `view`, `click` or `reward`; only live adverts allowed on the placement count, paid clicks charge the placement's `price_per_click`, at most 600 events a minute per key |
-| `GET /v1/stats/<key>`        | The placement's own numbers: totals for 7 and 30 days, each of the last 30 days, per advert                                                          |
+| `GET /v1/stats/<key>`        | The placement's own numbers: totals for 7 and 30 days, each of the last 30 days, per advert (with an A/B breakdown when a second text is set)        |
 | `POST /v1/task/verify`       | Verifies a join task through the bot and counts the reward once per user and day (needs the placement key and user auth)                             |
 | `GET /v1/video?url=<post>`   | Resolves a Telegram channel post link to `{ url, kind }` media, cached 5 min (CORS open)                                                             |
 | `GET /v1/admin/stats`        | The whole network (every advert and placement); needs `Authorization: Bearer <LITFASS_STATS_TOKEN>`                                                  |
@@ -125,7 +126,7 @@ Routes also answer under `/litfass/…` for reverse proxies that keep the prefix
 Released versions install from the GitHub releases of this repository (tags `v…`):
 
 ```sh
-bun add https://github.com/militaernews/litfass/releases/download/v0.3.1/militaernews-litfass-0.3.1.tgz
+bun add https://github.com/militaernews/litfass/releases/download/v0.3.2/militaernews-litfass-0.3.2.tgz
 ```
 
 ```ts
@@ -164,7 +165,7 @@ Nothing is logged, but if you want to avoid even that, fetch the feed (and send 
 ## Telegram bots
 
 ```sh
-pip install "litfass[telegram] @ https://github.com/militaernews/litfass/releases/download/v0.3.1/litfass-0.3.1.tar.gz"   # no git needed
+pip install "litfass[telegram] @ https://github.com/militaernews/litfass/releases/download/v0.3.2/litfass-0.3.2.tar.gz"   # no git needed
 ```
 
 ```python
