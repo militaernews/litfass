@@ -35,6 +35,23 @@ def test_feed_matches_categories(store):
     assert news
 
 
+def test_feed_orders_boosted_and_delivers_ab_variant(store):
+    boost = int(NOW.timestamp()) + 3600
+    boosted = live_ad(store, ["news"], weight=1, boosted_until=boost, ab={"title": "Alt", "body": "Alt body", "cta": "Go alt"})
+    plain = live_ad(store, ["news"], weight=5)
+    expired = live_ad(store, ["news"], weight=10, boosted_until=int(NOW.timestamp()) - 1, ab={"title": "Old"})
+    publisher = store.create_publisher(1, "News", "web", ["news"])
+    ads = build_feed(store, publisher, URL, NOW)["ads"]
+    assert [ad["id"] for ad in ads] == [boosted, expired, plain]
+    assert [ad["boosted"] for ad in ads] == [True, False, False]
+    assert ads[0]["ab"] == {"title": "Alt", "body": "Alt body", "cta": "Go alt"}
+    assert ads[1]["ab"] == {"title": "Old", "body": "Body", "cta": "Go"}
+    assert "ab" not in ads[2]
+    store.update_publisher(publisher["id"], boost_only=1)
+    only_boosted = build_feed(store, store.get_publisher(publisher["id"]), URL, NOW)["ads"]
+    assert [ad["id"] for ad in only_boosted] == [boosted]
+
+
 def test_feed_skips_paused_untexted_and_scheduled(store):
     live_ad(store, paused=1)
     store.create_ad("https://t.me/no-text")

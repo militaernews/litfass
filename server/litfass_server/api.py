@@ -115,8 +115,18 @@ def _parse(data: dict, current: dict | None) -> tuple[dict, dict, str | None]:
             ):
                 return {}, {}, "task chat must be @username or a chat id"
         elif key == "ab":
-            if not isinstance(value, dict) or any(not isinstance(v, str) for v in value.values()):
+            if value is None:
+                value = {}
+            if not isinstance(value, dict):
                 return {}, {}, "A/B variant must be an object of strings"
+            variant = {}
+            for name, content in value.items():
+                if name not in MAX_TEXT:
+                    return {}, {}, f"unknown A/B variant field: {name}"
+                if not isinstance(content, str) or not content.strip() or len(content) > MAX_TEXT[name]:
+                    return {}, {}, f"ab.{name} is empty or too long"
+                variant[name] = content
+            value = variant
         elif key == "weight":
             if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= 1000:
                 return {}, {}, "weight must be an integer between 0 and 1000"

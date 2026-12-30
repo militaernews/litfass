@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import time
 from datetime import date, datetime, timezone
 
 from litfass_server.store import Store
@@ -58,8 +57,9 @@ def is_live(ad: dict, today: date) -> bool:
     )
 
 
-def public_ad(ad: dict, public_url: str) -> dict:
+def public_ad(ad: dict, public_url: str, now: datetime | None = None) -> dict:
     """The advert in the litfass feed format (the same one the web and Python packages read)."""
+    moment = now or datetime.now(timezone.utc)
     url = ad["url"]
     track = ad.get("track_id")
     if track:
@@ -69,7 +69,7 @@ def public_ad(ad: dict, public_url: str) -> dict:
         "id": ad["id"],
         "url": url,
         "trackId": track,
-        "boosted": ad.get("boosted_until", 0) > time.time(),
+        "boosted": ad.get("boosted_until", 0) > moment.timestamp(),
         "weight": ad["weight"],
         "text": ad["text"],
     }
@@ -91,18 +91,31 @@ def public_ad(ad: dict, public_url: str) -> dict:
         item["categories"] = ad["categories"]
     if ad["style"]:
         item["style"] = ad["style"]
+    primary = ad["text"].get("en")
+    variant = ad.get("ab") or {}
+    if primary and isinstance(variant, dict) and any(
+        isinstance(variant.get(field), str) and variant[field].strip() for field in ("title", "body", "cta")
+    ):
+        item["ab"] = {
+            field: variant[field] if isinstance(variant.get(field), str) and variant[field].strip() else primary[field]
+            for field in ("title", "body", "cta")
+        }
     return item
 
 
-def build_feed(store: Store, publisher: dict, public_url: str, now: datetime | None = None) -> dict:
-    today = (now or datetime.now(timezone.utc)).date()
-    ads = [
-        public_ad(ad, public_url)
-        for ad in store.list_ads()
-        if is_live(ad, today)
-        and fits(ad, publisher)
+def eligible(ad: dict, publisher: dict, now: datetime | None = None) -> bool:
+    """Whether the advert may run on the placement at this moment."""
+    moment = now or datetime.now(timezone.utc)
+    return (
+        fits(ad, publisher)
+        and is_live(ad, moment.date())
         and (ad["paid"] or publisher["allow_free"])
-        and (not publisher.get("boost_only") or ad.get("boosted_until", 0) > time.time())
-    ]
-    ads.sort(key=lambda ad: (ad.get("boosted_until", 0) > time.time(), ad["weight"]), reverse=True)
+        and (not publisher.get("boost_only") or ad.get("boosted_until", 0) > moment.timestamp())
+    )
+
+
+def build_feed(store: Store, publisher: dict, public_url: str, now: datetime | None = None) -> dict:
+    moment = now or datetime.now(timezone.utc)
+    ads = [public_ad(ad, public_url, moment) for ad in store.list_ads() if eligible(ad, publisher, moment)]
+    ads.sort(key=lambda ad: (ad["boosted"], ad["weight"]), reverse=True)
     return {"version": 1, "ads": ads}

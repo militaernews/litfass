@@ -121,6 +121,27 @@ async def test_task_chat_is_stored_and_english_text_cannot_be_removed() -> None:
     assert (await call(store, {"action": "update_ad", "id": ad_id, "video": "https://cdn.example/x.mp4"})).status == 400
 
 
+async def test_ab_variant_validation_and_clearing() -> None:
+    store = Store(":memory:")
+    body = {
+        "action": "create_ad",
+        "url": "https://t.me/x",
+        "ab": {"title": "Alt", "body": "Alt body", "cta": "Alt go"},
+        "text": {"en": {"title": "T", "body": "B", "cta": "Go"}},
+    }
+    response = await call(store, body)
+    assert response.status == 200
+    ad_id = json.loads(response.text)["id"]
+    assert store.get_ad(ad_id)["ab"] == {"title": "Alt", "body": "Alt body", "cta": "Alt go"}
+    assert (await call(store, {"action": "update_ad", "id": ad_id, "ab": {"title": "Only"}})).status == 200
+    assert store.get_ad(ad_id)["ab"] == {"title": "Only"}
+    assert (await call(store, {"action": "update_ad", "id": ad_id, "ab": {"title": ""}})).status == 400
+    assert (await call(store, {"action": "update_ad", "id": ad_id, "ab": {"image": "x"}})).status == 400
+    assert (await call(store, {"action": "update_ad", "id": ad_id, "ab": {"title": "x" * 61}})).status == 400
+    assert (await call(store, {"action": "update_ad", "id": ad_id, "ab": None})).status == 200
+    assert store.get_ad(ad_id)["ab"] == {}
+
+
 async def test_stars_and_free_opt_in() -> None:
     store = Store(":memory:")
     publisher = store.create_publisher(7, "Chat", "channel", [])

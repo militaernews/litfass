@@ -1,9 +1,30 @@
 {
 	"$schema": "https://json-schema.org/draft/2020-12/schema",
-	"$id": "https://github.com/militaernews/mn-sv/blob/main/litfass/feed.schema.json",
+	"$id": "https://github.com/militaernews/litfass/blob/main/feed.schema.json",
 	"title": "litfass feed",
 	"type": "object",
 	"required": ["version", "ads"],
+	"$defs": {
+		"text": {
+			"type": "object",
+			"required": ["title", "body", "cta"],
+			"additionalProperties": false,
+			"properties": {
+				"title": {
+					"type": "string",
+					"minLength": 1
+				},
+				"body": {
+					"type": "string",
+					"minLength": 1
+				},
+				"cta": {
+					"type": "string",
+					"minLength": 1
+				}
+			}
+		}
+	},
 	"properties": {
 		"$schema": {
 			"type": "string"
@@ -72,22 +93,7 @@
 						"type": "object",
 						"required": ["en"],
 						"additionalProperties": {
-							"type": "object",
-							"required": ["title", "body", "cta"],
-							"properties": {
-								"title": {
-									"type": "string",
-									"minLength": 1
-								},
-								"body": {
-									"type": "string",
-									"minLength": 1
-								},
-								"cta": {
-									"type": "string",
-									"minLength": 1
-								}
-							}
+							"$ref": "#/$defs/text"
 						}
 					},
 					"categories": {
@@ -124,7 +130,7 @@
 						"type": "boolean"
 					},
 					"ab": {
-						"type": "object"
+						"$ref": "#/$defs/text"
 					}
 				}
 			}

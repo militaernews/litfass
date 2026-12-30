@@ -49,6 +49,10 @@ export interface Ad {
     /** Content the advert fits, e.g. `news` or `gaming`; empty or omitted fits every placement */
     categories?: string[];
     style?: AdStyle;
+    /** Whether the advert is boosted; boosted adverts are picked more often */
+    boosted?: boolean;
+    /** An alternate English creative, selected deterministically per UTC day */
+    ab?: AdText;
 }
 export interface Feed {
     version: 1;
@@ -71,12 +75,18 @@ export interface PickOptions {
 }
 /** An advert without categories fits everywhere, as does a placement without categories */
 export declare function fitsCategories(ad: Ad, categories?: readonly string[]): boolean;
+/** Boosted adverts count this many times their weight when picking */
+export declare const BOOST_MULTIPLIER = 3;
 /** The adverts that may run in a placement right now */
 export declare function activeAds(feed: Feed, placement: Placement, now?: Date): Ad[];
+/** Deterministic A/B choice per advert and UTC day, so a placement shows one creative all day */
+export declare function variantFor(ad: Pick<Ad, 'id'>, now?: Date): 'a' | 'b';
+/** Returns a copy with the chosen English creative and the A/B variant stripped */
+export declare function resolveVariant(ad: Ad, now?: Date): Ad;
 /** A weighted random advert; falls back to excluded ones rather than showing nothing */
 export declare function pickAd(feed: Feed, options: PickOptions): Ad | null;
 /** The advert's texts in a language, e.g. `de` or `pt-BR`, falling back to the base language and English */
-export declare function localize(ad: Ad, lang: string): AdText;
+export declare function localize(ad: Ad, lang: string, now?: Date): AdText;
 /** Minimal storage interface so a cap works with localStorage, sessionStorage or a test double */
 export interface CapStorage {
     getItem(key: string): string | null;

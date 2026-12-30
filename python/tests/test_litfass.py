@@ -59,3 +59,39 @@ def test_categories_style_and_event_url():
     assert pick_ad(ads, "chat", now=NOW, categories=["gaming"]).id == "g"
     assert pick_ad(ads, "chat", now=NOW, categories=["tech"]) is None
     assert event_url("https://x/litfass/v1/feed/abc?x=1") == "https://x/litfass/v1/event/abc"
+
+
+def test_ab_variant_is_deterministic_per_utc_day():
+    from datetime import datetime, timezone
+
+    ab = {"title": "Alt", "body": "Alt body", "cta": "Alt go"}
+    raw = {"ads": [{
+        "id": "ab-test",
+        "url": "https://t.me/ab",
+        "text": {"en": TEXT, "de": {"title": "D", "body": "B", "cta": "Los"}},
+        "ab": ab,
+    }]}
+    ads = parse_feed(raw)
+    june1 = datetime(2026, 6, 1, tzinfo=timezone.utc)
+    june2 = datetime(2026, 6, 2, tzinfo=timezone.utc)
+    first = pick_ad(ads, "chat", now=june1, rng=lambda: 0.5)
+    second = pick_ad(ads, "chat", now=june2, rng=lambda: 0.5)
+    assert first.text["en"].title == TEXT["title"] and first.ab is None
+    assert second.text["en"].title == "Alt" and second.ab is None
+    assert pick_ad(ads, "chat", now=june2, rng=lambda: 0.5).text["en"].title == "Alt"
+    assert ads[0].localize("en", now=june2).title == "Alt"
+    assert ads[0].localize("de", now=june2).cta == "Los"
+    assert parse_feed({"ads": [{"id": "bad-ab", "url": "https://t.me/x", "text": {"en": TEXT}, "ab": {"title": "x"}}]}) == []
+    assert parse_feed({"ads": [{"id": "bad-boost", "url": "https://t.me/x", "text": {"en": TEXT}, "boosted": "yes"}]}) == []
+
+
+def test_boosted_weights_are_counted_in_picks():
+    ads = parse_feed({"ads": [
+        {"id": "plain", "url": "https://t.me/p", "text": {"en": TEXT}, "weight": 1},
+        {"id": "boosted", "url": "https://t.me/b", "text": {"en": TEXT}, "weight": 1, "boosted": True},
+    ]})
+    picks = [pick_ad(ads, "chat", now=NOW, rng=lambda value=value: value).id for value in [i / 100 for i in range(100)]]
+    assert picks.count("boosted") == 75
+    assert picks.count("plain") == 25
+    reversed_picks = [pick_ad(list(reversed(ads)), "chat", now=NOW, rng=lambda value=value: value).id for value in [i / 100 for i in range(100)]]
+    assert reversed_picks.count("boosted") == 75

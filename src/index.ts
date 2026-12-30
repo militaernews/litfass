@@ -50,6 +50,10 @@ export interface Ad {
 	/** Content the advert fits, e.g. `news` or `gaming`; empty or omitted fits every placement */
 	categories?: string[];
 	style?: AdStyle;
+	/** Whether the advert is boosted; boosted adverts are picked more often */
+	boosted?: boolean;
+	/** An alternate English creative, selected deterministically per UTC day */
+	ab?: AdText;
 }
 
 export interface Feed {
@@ -115,6 +119,8 @@ export function parseAd(value: unknown): Ad | null {
 	)
 		return null;
 	if (ad.emoji !== undefined && typeof ad.emoji !== 'string') return null;
+	if (ad.boosted !== undefined && typeof ad.boosted !== 'boolean') return null;
+	if (ad.ab !== undefined && !isText(ad.ab)) return null;
 	if (
 		ad.categories !== undefined &&
 		(!Array.isArray(ad.categories) || !ad.categories.every((c) => typeof c === 'string'))
@@ -156,6 +162,9 @@ export function fitsCategories(ad: Ad, categories?: readonly string[]): boolean 
 	);
 }
 
+/** Boosted adverts count this many times their weight when picking */
+export const BOOST_MULTIPLIER = 3;
+
 /** The adverts that may run in a placement right now */
 export function activeAds(feed: Feed, placement: Placement, now: Date = new Date()): Ad[] {
 	const time = now.getTime();
@@ -168,27 +177,59 @@ export function activeAds(feed: Feed, placement: Placement, now: Date = new Date
 	);
 }
 
+function fnv1a(value: string): number {
+	let hash = 0x811c9dc5;
+	for (const byte of new TextEncoder().encode(value)) {
+		hash ^= byte;
+		hash = Math.imul(hash, 0x01000193) >>> 0;
+	}
+	return hash >>> 0;
+}
+
+/** Deterministic A/B choice per advert and UTC day, so a placement shows one creative all day */
+export function variantFor(ad: Pick<Ad, 'id'>, now: Date = new Date()): 'a' | 'b' {
+	const day = now.toISOString().slice(0, 10);
+	return fnv1a(`${ad.id}:${day}`) % 2 ? 'b' : 'a';
+}
+
+/** Returns a copy with the chosen English creative and the A/B variant stripped */
+export function resolveVariant(ad: Ad, now: Date = new Date()): Ad {
+	const variant = ad.ab;
+	if (!variant || variantFor(ad, now) === 'a') {
+		const { ab: _ab, ...rest } = ad;
+		return rest;
+	}
+	const { ab: _ab, ...rest } = ad;
+	return { ...rest, text: { ...ad.text, en: variant } };
+}
+
+function pickWeight(ad: Ad): number {
+	return (ad.weight ?? 1) * (ad.boosted ? BOOST_MULTIPLIER : 1);
+}
+
 /** A weighted random advert; falls back to excluded ones rather than showing nothing */
 export function pickAd(feed: Feed, options: PickOptions): Ad | null {
-	const active = activeAds(feed, options.placement, options.now).filter((ad) =>
+	const now = options.now ?? new Date();
+	const active = activeAds(feed, options.placement, now).filter((ad) =>
 		fitsCategories(ad, options.categories)
 	);
 	const fresh = active.filter((ad) => !options.exclude?.includes(ad.id));
 	const pool = fresh.length ? fresh : active;
-	const total = pool.reduce((sum, ad) => sum + (ad.weight ?? 1), 0);
+	const total = pool.reduce((sum, ad) => sum + pickWeight(ad), 0);
 	if (!total) return null;
 	let roll = (options.random ?? Math.random)() * total;
 	for (const ad of pool) {
-		roll -= ad.weight ?? 1;
-		if (roll < 0) return ad;
+		roll -= pickWeight(ad);
+		if (roll < 0) return resolveVariant(ad, now);
 	}
-	return pool[pool.length - 1];
+	return resolveVariant(pool[pool.length - 1], now);
 }
 
 /** The advert's texts in a language, e.g. `de` or `pt-BR`, falling back to the base language and English */
-export function localize(ad: Ad, lang: string): AdText {
+export function localize(ad: Ad, lang: string, now: Date = new Date()): AdText {
+	const selected = resolveVariant(ad, now);
 	const base = lang.toLowerCase().split(/[-_]/)[0];
-	return ad.text[lang] ?? ad.text[base] ?? ad.text.en;
+	return selected.text[lang] ?? selected.text[base] ?? selected.text.en;
 }
 
 /** Minimal storage interface so a cap works with localStorage, sessionStorage or a test double */

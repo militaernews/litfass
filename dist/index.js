@@ -66,6 +66,10 @@ export function parseAd(value) {
         return null;
     if (ad.emoji !== undefined && typeof ad.emoji !== 'string')
         return null;
+    if (ad.boosted !== undefined && typeof ad.boosted !== 'boolean')
+        return null;
+    if (ad.ab !== undefined && !isText(ad.ab))
+        return null;
     if (ad.categories !== undefined &&
         (!Array.isArray(ad.categories) || !ad.categories.every((c) => typeof c === 'string'))) {
         return null;
@@ -90,6 +94,8 @@ export function fitsCategories(ad, categories) {
         !categories?.length ||
         ad.categories.some((c) => categories.includes(c)));
 }
+/** Boosted adverts count this many times their weight when picking */
+export const BOOST_MULTIPLIER = 3;
 /** The adverts that may run in a placement right now */
 export function activeAds(feed, placement, now = new Date()) {
     const time = now.getTime();
@@ -98,26 +104,54 @@ export function activeAds(feed, placement, now = new Date()) {
         (!ad.start || Date.parse(ad.start) <= time) &&
         (!ad.end || time < Date.parse(ad.end)));
 }
+function fnv1a(value) {
+    let hash = 0x811c9dc5;
+    for (const byte of new TextEncoder().encode(value)) {
+        hash ^= byte;
+        hash = Math.imul(hash, 0x01000193) >>> 0;
+    }
+    return hash >>> 0;
+}
+/** Deterministic A/B choice per advert and UTC day, so a placement shows one creative all day */
+export function variantFor(ad, now = new Date()) {
+    const day = now.toISOString().slice(0, 10);
+    return fnv1a(`${ad.id}:${day}`) % 2 ? 'b' : 'a';
+}
+/** Returns a copy with the chosen English creative and the A/B variant stripped */
+export function resolveVariant(ad, now = new Date()) {
+    const variant = ad.ab;
+    if (!variant || variantFor(ad, now) === 'a') {
+        const { ab: _ab, ...rest } = ad;
+        return rest;
+    }
+    const { ab: _ab, ...rest } = ad;
+    return { ...rest, text: { ...ad.text, en: variant } };
+}
+function pickWeight(ad) {
+    return (ad.weight ?? 1) * (ad.boosted ? BOOST_MULTIPLIER : 1);
+}
 /** A weighted random advert; falls back to excluded ones rather than showing nothing */
 export function pickAd(feed, options) {
-    const active = activeAds(feed, options.placement, options.now).filter((ad) => fitsCategories(ad, options.categories));
+    const now = options.now ?? new Date();
+    const active = activeAds(feed, options.placement, now).filter((ad) => fitsCategories(ad, options.categories));
     const fresh = active.filter((ad) => !options.exclude?.includes(ad.id));
     const pool = fresh.length ? fresh : active;
-    const total = pool.reduce((sum, ad) => sum + (ad.weight ?? 1), 0);
+    const total = pool.reduce((sum, ad) => sum + pickWeight(ad), 0);
     if (!total)
         return null;
     let roll = (options.random ?? Math.random)() * total;
     for (const ad of pool) {
-        roll -= ad.weight ?? 1;
+        roll -= pickWeight(ad);
         if (roll < 0)
-            return ad;
+            return resolveVariant(ad, now);
     }
-    return pool[pool.length - 1];
+    return resolveVariant(pool[pool.length - 1], now);
 }
 /** The advert's texts in a language, e.g. `de` or `pt-BR`, falling back to the base language and English */
-export function localize(ad, lang) {
+export function localize(ad, lang, now = new Date()) {
+    const selected = resolveVariant(ad, now);
     const base = lang.toLowerCase().split(/[-_]/)[0];
-    return ad.text[lang] ?? ad.text[base] ?? ad.text.en;
+    return selected.text[lang] ?? selected.text[base] ?? selected.text.en;
 }
 /**
  * At most `max` views per `windowMs`, kept in the viewer's own storage. Storage that throws

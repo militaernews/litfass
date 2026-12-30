@@ -6,6 +6,7 @@ import {
 	parseAd,
 	parseFeed,
 	pickAd,
+	resolveVariant,
 	type CapStorage
 } from './index';
 
@@ -81,6 +82,54 @@ describe('activeAds and pickAd', () => {
 	});
 	test('returns null when nothing runs', () => {
 		expect(pickAd(parseFeed({ ads: [] }), { placement: 'banner' })).toBeNull();
+	});
+	test('gives boosted adverts a weight advantage regardless of order', () => {
+		const boostedFeed = parseFeed({
+			ads: [
+				{ id: 'plain', url: 'https://t.me/p', text: { en: text } },
+				{ id: 'boosted', url: 'https://t.me/b', text: { en: text }, boosted: true }
+			]
+		});
+		const picks = Array.from({ length: 100 }, (_, i) =>
+			pickAd(boostedFeed, { placement: 'chat', now, random: () => i / 100 })?.id
+		);
+		expect(picks.filter((id) => id === 'boosted')).toHaveLength(75);
+		const reversed = parseFeed({
+			ads: [
+				{ id: 'boosted', url: 'https://t.me/b', text: { en: text }, boosted: true },
+				{ id: 'plain', url: 'https://t.me/p', text: { en: text } }
+			]
+		});
+		const reversedPicks = Array.from({ length: 100 }, (_, i) =>
+			pickAd(reversed, { placement: 'chat', now, random: () => i / 100 })?.id
+		);
+		expect(reversedPicks.filter((id) => id === 'boosted')).toHaveLength(75);
+	});
+	test('selects the A/B creative deterministically per UTC day', () => {
+		const alt = { title: 'Alt', body: 'Alt body', cta: 'Alt go' };
+		const variantFeed = parseFeed({
+			ads: [
+				{
+					id: 'ab-test',
+					url: 'https://t.me/ab',
+					text: { en: text, de: { title: 'D', body: 'B', cta: 'Los' } },
+					ab: alt
+				}
+			]
+		});
+		const june1 = new Date('2026-06-01T12:00:00Z');
+		const june2 = new Date('2026-06-02T12:00:00Z');
+		const first = pickAd(variantFeed, { placement: 'chat', now: june1, random: () => 0 });
+		const second = pickAd(variantFeed, { placement: 'chat', now: june2, random: () => 0 });
+		expect(first?.text.en.title).toBe('T');
+		expect(first?.ab).toBeUndefined();
+		expect(second?.text.en.title).toBe('Alt');
+		expect(second?.ab).toBeUndefined();
+		expect(second && localize(second, 'de').cta).toBe('Los');
+		expect(localize(variantFeed.ads[0], 'en', june2).title).toBe('Alt');
+		expect(resolveVariant(variantFeed.ads[0], june1).text.en.title).toBe('T');
+		expect(parseAd({ id: 'b', url: 'https://x', text: { en: text }, boosted: 'yes' })).toBeNull();
+		expect(parseAd({ id: 'b', url: 'https://x', text: { en: text }, ab: { title: 'x' } })).toBeNull();
 	});
 });
 

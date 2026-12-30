@@ -10,17 +10,18 @@ from __future__ import annotations
 import random as _random
 import time as _time
 from collections import defaultdict, deque
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from html import escape
 from typing import Any, Callable, Iterable
 
 __all__ = [
-    "Ad", "AdText", "FrequencyCap", "PLACEMENTS", "ad_markup", "ad_html", "event_url", "fetch_feed", "load_feed",
-    "parse_feed", "pick_ad", "report_events", "send_ad",
+    "Ad", "AdText", "BOOST_MULTIPLIER", "FrequencyCap", "PLACEMENTS", "ad_markup", "ad_html", "event_url", "fetch_feed", "load_feed",
+    "parse_feed", "pick_ad", "report_events", "resolve_variant", "send_ad", "variant_for",
 ]
 
 PLACEMENTS = ("rewarded", "banner", "chat")
+BOOST_MULTIPLIER = 3
 
 
 @dataclass(frozen=True)
@@ -46,18 +47,21 @@ class Ad:
     task: tuple[str, str] | None = None
     categories: tuple[str, ...] = ()
     style: dict[str, str] = field(default_factory=dict)
+    boosted: bool = False
+    ab: AdText | None = None
 
     def fits(self, categories: Iterable[str] | None) -> bool:
         """No categories on either side fits everything; otherwise they must share one."""
         wanted = set(categories or ())
         return not self.categories or not wanted or bool(wanted & set(self.categories))
 
-    def localize(self, lang: str | None) -> AdText:
+    def localize(self, lang: str | None, now: datetime | None = None) -> AdText:
         """Texts in a language such as `de` or `pt-BR`, falling back to the base language and English."""
+        text = resolve_variant(self, now).text
         if lang:
             base = lang.lower().replace("_", "-").split("-")[0]
-            return self.text.get(lang) or self.text.get(base) or self.text["en"]
-        return self.text["en"]
+            return text.get(lang) or text.get(base) or text["en"]
+        return text["en"]
 
     def runs(self, placement: str, now: datetime) -> bool:
         return (
@@ -92,6 +96,17 @@ def _ad(raw: Any) -> Ad | None:
         weight = raw.get("weight", 1)
         if not isinstance(weight, (int, float)) or weight < 0:
             return None
+        boosted = raw.get("boosted", False)
+        if not isinstance(boosted, bool):
+            return None
+        ab = None
+        if raw.get("ab") is not None:
+            entry = raw["ab"]
+            if not isinstance(entry, dict) or not all(
+                isinstance(entry.get(k), str) and entry[k] for k in ("title", "body", "cta")
+            ):
+                return None
+            ab = AdText(entry["title"], entry["body"], entry["cta"])
         return Ad(
             id=str(raw["id"]),
             url=raw["url"],
@@ -111,6 +126,8 @@ def _ad(raw: Any) -> Ad | None:
             else None,
             categories=tuple(str(c) for c in raw.get("categories") or ()),
             style={k: v for k, v in (raw.get("style") or {}).items() if isinstance(v, str)},
+            boosted=boosted,
+            ab=ab,
         )
     except (KeyError, TypeError, ValueError):
         return None
@@ -129,6 +146,33 @@ def load_feed(path: str) -> list[Ad]:
         return parse_feed(json.load(file))
 
 
+def _fnv1a(value: str) -> int:
+    hash_value = 0x811C9DC5
+    for byte in value.encode("utf-8"):
+        hash_value ^= byte
+        hash_value = (hash_value * 0x01000193) & 0xFFFFFFFF
+    return hash_value
+
+
+def variant_for(ad: Ad, now: datetime | None = None) -> str:
+    """Deterministic A/B choice per advert and UTC day, matching the web package."""
+    moment = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
+    return "b" if _fnv1a(f"{ad.id}:{moment.date().isoformat()}") % 2 else "a"
+
+
+def resolve_variant(ad: Ad, now: datetime | None = None) -> Ad:
+    """Returns a copy with the chosen English creative and the A/B variant stripped."""
+    if not ad.ab:
+        return replace(ad, ab=None)
+    if variant_for(ad, now) == "a":
+        return replace(ad, ab=None)
+    return replace(ad, text={**ad.text, "en": ad.ab}, ab=None)
+
+
+def _pick_weight(ad: Ad) -> float:
+    return ad.weight * (BOOST_MULTIPLIER if ad.boosted else 1)
+
+
 def pick_ad(
     ads: Iterable[Ad],
     placement: str,
@@ -139,38 +183,40 @@ def pick_ad(
     rng: Callable[[], float] = _random.random,
 ) -> Ad | None:
     """A weighted random advert for the placement; excluded ones only when nothing else runs.
-    `categories` matches bundled feeds to your content; server feeds are matched already."""
+    Boosted adverts count `BOOST_MULTIPLIER` times their weight. `categories` matches bundled feeds
+    to your content; server feeds are matched already."""
     now = now or datetime.now(timezone.utc)
     wanted = list(categories or ())
     active = [ad for ad in ads if ad.runs(placement, now) and ad.fits(wanted)]
     skip = set(exclude)
     pool = [ad for ad in active if ad.id not in skip] or active
-    total = sum(ad.weight for ad in pool)
+    total = sum(_pick_weight(ad) for ad in pool)
     if not total:
         return None
     roll = rng() * total
     for ad in pool:
-        roll -= ad.weight
+        roll -= _pick_weight(ad)
         if roll < 0:
-            return ad
-    return pool[-1]
+            return resolve_variant(ad, now)
+    return resolve_variant(pool[-1], now)
 
 
-def ad_html(ad: Ad, lang: str | None, label: str = "Anzeige") -> str:
+def ad_html(ad: Ad, lang: str | None, label: str = "Anzeige", now: datetime | None = None) -> str:
     """The advert as Telegram HTML, marked as an advert (required in Germany, § 6 DDG)."""
-    text = ad.localize(lang)
+    text = ad.localize(lang, now)
     emoji = f"{ad.emoji} " if ad.emoji else ""
     return f"<i>{escape(label)}</i>\n{emoji}<b>{escape(text.title)}</b>\n{escape(text.body)}"
 
 
-def ad_markup(ad: Ad, lang: str | None):
+def ad_markup(ad: Ad, lang: str | None, now: datetime | None = None):
     from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 
-    return InlineKeyboardMarkup([[InlineKeyboardButton(ad.localize(lang).cta, url=ad.url)]])
+    return InlineKeyboardMarkup([[InlineKeyboardButton(ad.localize(lang, now).cta, url=ad.url)]])
 
 
 async def send_ad(bot, chat_id: int, ad: Ad, lang: str | None = None, label: str = "Anzeige", **kwargs):
     """Sends the advert as a message (with its image as a photo when it has one)."""
+    ad = resolve_variant(ad)
     caption = ad_html(ad, lang, label)
     markup = ad_markup(ad, lang)
     if ad.video:
