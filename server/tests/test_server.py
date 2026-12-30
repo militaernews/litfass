@@ -16,8 +16,8 @@ def store():
     return Store()
 
 
-def live_ad(store: Store, categories=(), **fields) -> str:
-    ad_id = store.create_ad("https://t.me/x")
+def live_ad(store: Store, categories=(), created_by=None, **fields) -> str:
+    ad_id = store.create_ad("https://t.me/x", created_by)
     store.set_text(ad_id, "en", "Title", "Body", "Go")
     store.update_ad(ad_id, **{"paused": 0, "categories": list(categories), **fields})
     return ad_id
@@ -135,6 +135,44 @@ async def test_http_clicks_use_the_placement_price_and_refuse_foreign_ads(aiohtt
     assert (await (await client.post(url, json={"ad": ad_id, "event": "click"})).json())["counted"] == 1
     assert store.stars(42) == 17
     assert store.earnings(publisher["id"]) == 3
+
+
+async def test_http_events_count_only_live_ads_allowed_on_the_placement(aiohttp_client, store):
+    free_publisher = store.create_publisher(1, "Free", "web", ["news"])
+    good = live_ad(store, ["news"])
+    paused = live_ad(store, ["news"], paused=1)
+    untitled = store.create_ad("https://t.me/no-text")
+    store.update_ad(untitled, paused=0)
+    ended = live_ad(store, ["news"], end="2020-01-01")
+    future = live_ad(store, ["news"], start="2999-01-01")
+    foreign = live_ad(store, ["gaming"])
+    client = await aiohttp_client(make_app(store, None, URL))
+    url = f"/v1/event/{free_publisher['key']}"
+    events = [{"ad": ad_id, "event": "view"} for ad_id in (paused, untitled, ended, future, foreign)]
+    body = {"events": [*events, {"ad": good, "event": "view"}, {"ad": good, "event": "click"}]}
+    assert (await (await client.post(url, json=body)).json())["counted"] == 2
+    totals = store.totals("2000-01-01", publisher_id=free_publisher["id"])[None]
+    assert totals == {"view": 1, "click": 1, "reward": 0}
+
+    # Paid, boost-only placement: only a boosted, live paid advert may count and be charged.
+    paid_publisher = store.create_publisher(2, "Paid", "web", ["news"])
+    store.update_publisher(paid_publisher["id"], allow_free=0, boost_only=1, price_per_click=3)
+    boost = int(datetime.now(timezone.utc).timestamp()) + 3600
+    paid_boosted = live_ad(store, ["news"], paid=1, created_by=42, boosted_until=boost)
+    paid_plain = live_ad(store, ["news"], paid=1, created_by=42)
+    paid_ended = live_ad(store, ["news"], paid=1, created_by=42, boosted_until=boost, end="2020-01-01")
+    free_boosted = live_ad(store, ["news"], boosted_until=boost)
+    store.credit_stars(42, 20, "charge")
+    paid_url = f"/v1/event/{paid_publisher['key']}"
+    for ad_id in (paid_plain, paid_ended, free_boosted):
+        result = await client.post(paid_url, json={"ad": ad_id, "event": "click"})
+        assert (await result.json())["counted"] == 0
+    assert store.stars(42) == 20
+    assert store.earnings(paid_publisher["id"]) == 0
+    result = await client.post(paid_url, json={"ad": paid_boosted, "event": "click"})
+    assert (await result.json())["counted"] == 1
+    assert store.stars(42) == 17
+    assert store.earnings(paid_publisher["id"]) == 3
 
 
 async def test_http_events_count_daily_totals(aiohttp_client, store):

@@ -13,7 +13,7 @@ from telegram.error import TelegramError
 from telegram import Bot
 
 from litfass_server.api import authenticate, handle as handle_ui
-from litfass_server.feed import build_feed, fits
+from litfass_server.feed import build_feed, eligible
 from litfass_server.pricing import CLICK_STARS
 from litfass_server.video import serve as serve_video
 import hmac
@@ -67,14 +67,15 @@ def make_app(
         items = [(ad_id, name) for ad_id, name in items if name in EVENTS]
         if not allow(publisher["key"], len(items)):
             return web.json_response({"error": "too many events"}, status=429, headers=CORS)
-        day = datetime.now(timezone.utc).date().isoformat()
+        moment = datetime.now(timezone.utc)
+        day = moment.date().isoformat()
         known: dict[str, dict | None] = {}
         counted = 0
         click_price = max(1, int(publisher.get("price_per_click") or CLICK_STARS))
         for ad_id, name in items:
             if ad_id not in known:
                 ad = store.get_ad(ad_id)
-                known[ad_id] = ad if ad and fits(ad, publisher) else None
+                known[ad_id] = ad if ad and eligible(ad, publisher, moment) else None
             if known[ad_id] is None:
                 continue
             if name == "click" and not store.charge_click(ad_id, publisher["id"], click_price):
@@ -126,7 +127,14 @@ def make_app(
         ad_id = str(data.get("ad", ""))
         publisher = store.publisher_by_key(str(data.get("key", "")))
         ad = store.get_ad(ad_id)
-        if not publisher or publisher["blocked"] or not ad or not ad.get("task_chat"):
+        moment = datetime.now(timezone.utc)
+        if (
+            not publisher
+            or publisher["blocked"]
+            or not ad
+            or not ad.get("task_chat")
+            or not eligible(ad, publisher, moment)
+        ):
             return web.json_response({"error": "unknown task"}, status=404, headers=CORS)
         if bot is None:
             return web.json_response({"error": "bot unavailable"}, status=503, headers=CORS)
@@ -136,7 +144,7 @@ def make_app(
             return web.json_response({"error": "bot_not_in_chat"}, status=409, headers=CORS)
         if member.status not in ("member", "administrator", "creator"):
             return web.json_response({"ok": True, "joined": False}, headers=CORS)
-        day = datetime.now(timezone.utc).date().isoformat()
+        day = moment.date().isoformat()
         counted = store.mark_task(day, ad_id, init["user"]["id"])
         if counted:
             store.count(day, ad_id, publisher["id"], "reward")
