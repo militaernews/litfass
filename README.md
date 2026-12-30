@@ -22,8 +22,8 @@ MilitärNews site at `/litfass`.
 
 | Folder          | What it is                                                                                                                                   |
 | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/`, `dist/` | Web package: parse, pick (placement, schedule, weight, categories), render with styles, report events                                        |
-| `python/`       | Python package for bots: the same feed rendered as Telegram messages, frequency caps, event reports                                          |
+| `src/`, `dist/` | Web package: parse, pick (placement, schedule, weight, boost, categories, deterministic A/B), render with styles, report events |
+| `python/`       | Python package for bots: the same feed and picking rules rendered as Telegram messages, frequency caps, event reports |
 | `server/`       | Management bot plus feed server (python-telegram-bot, aiohttp, SQLite)                                                                       |
 | `brand/`        | Logo and social image, drawn from `brand/brand.json` with the brand generator in [militaernews/tools](https://github.com/militaernews/tools) |
 
@@ -44,6 +44,9 @@ MilitärNews site at `/litfass`.
   alert, sky) or your own colours, as a card, banner or poster. New adverts start paused.
 - `/publishers`: every placement, with block/unblock.
 - `/stats` and the 📊 button on each advert: the same overview, broken down per placement.
+
+Video post links, join tasks, A/B creatives, Stars activation and click pricing, boosts and
+boost-only placements are managed through the server API and the site's `/litfass` page.
 
 Matching: an advert without categories runs everywhere, a placement without categories takes every
 advert, otherwise they must share a category.
@@ -86,15 +89,34 @@ another language is one more JSON file there, and keys it leaves out fall back t
 take down the whole feed, and style values that aren't plain colours are ignored. See
 [`feed.schema.json`](feed.schema.json). A bundled feed in this format works without any server.
 
+Optional fields:
+
+- `video` and `videoKind` (`video` or `gif`): playable media resolved by the server from a Telegram
+  channel post; the manager API rejects direct media links. The bot's `send_ad` sends it as a video or
+  animation.
+- `task`: `{ "type": "join", "chat": "@channel" }`. The placement verifies membership through
+  `POST /v1/task/verify` before counting the reward.
+- `boosted`: set by the server while a paid boost is active. Both picker libraries count boosted
+  adverts `BOOST_MULTIPLIER` (3) times their weight, and server feeds list boosted adverts first.
+  Placements with `boost_only` only receive boosted adverts.
+- `ab`: an alternate English creative `{ "title", "body", "cta" }`. Pickers pick A or B
+  deterministically per advert and UTC day (FNV-1a of `id:YYYY-MM-DD`), so every viewer of a placement
+  sees the same creative for the day without tracking; other languages stay as they are. The feed
+  builder merges partial manager input with `text.en`, and the schema requires a complete object in a
+  feed.
+- `trackId`: the server's tracking id; its feed URL carries appended `ltf` and UTM parameters.
+
 ## Server API
 
-| Request                | What it does                                                                                                                     |
-| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /v1/feed/<key>`   | The placement's feed, already matched to its content (CORS open, cached 5 min)                                                   |
-| `POST /v1/event/<key>` | `{ ad, event }` or `{ events: [...] }` with `view`, `click` or `reward`; counted into daily totals, at most 600 a minute per key |
-| `GET /v1/stats/<key>`  | The placement's own numbers: totals for 7 and 30 days, each of the last 30 days, per advert                                      |
-| `GET /v1/admin/stats`  | The whole network (every advert and placement); needs `Authorization: Bearer <LITFASS_STATS_TOKEN>`                              |
-| `GET /v1/media/<ad>`   | An advert's image (uploaded to the bot as a photo)                                                                               |
+| Request                      | What it does                                                                                                                                         |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /v1/feed/<key>`         | The placement's live feed, matched to its content and placement rules (paid/allow_free, boost_only, schedule); boosted first, cached 5 min (CORS open) |
+| `POST /v1/event/<key>`       | `{ ad, event }` or `{ events: [...] }` with `view`, `click` or `reward`; only live adverts allowed on the placement count, paid clicks charge the placement's `price_per_click`, at most 600 events a minute per key |
+| `GET /v1/stats/<key>`        | The placement's own numbers: totals for 7 and 30 days, each of the last 30 days, per advert                                                          |
+| `POST /v1/task/verify`       | Verifies a join task through the bot and counts the reward once per user and day (needs the placement key and user auth)                             |
+| `GET /v1/video?url=<post>`   | Resolves a Telegram channel post link to `{ url, kind }` media, cached 5 min (CORS open)                                                             |
+| `GET /v1/admin/stats`        | The whole network (every advert and placement); needs `Authorization: Bearer <LITFASS_STATS_TOKEN>`                                                  |
+| `GET /v1/media/<ad>`         | An advert's image (uploaded to the bot as a photo)                                                                                                   |
 
 Routes also answer under `/litfass/…` for reverse proxies that keep the prefix.
 
@@ -130,7 +152,9 @@ if (ad) {
 
 The look comes from the advert's `style`. Override it with the CSS variables `--litfass-bg`,
 `--litfass-fg` and `--litfass-accent`, or with the `.litfass-ad`, `.litfass-ad--card|banner|poster` and
-`.litfass-ad__*` classes. Apps with their own markup can use `adStyleVars(ad.style)`. For rewarded slots,
+`.litfass-ad__*` classes. Apps with their own markup can use `adStyleVars(ad.style)`. `pickAd` returns a
+copy with the day's A/B creative resolved and gives boosted adverts triple weight; `localize` and the
+renderers resolve an `ab` variant too. For rewarded slots,
 `rewardedCountdown(seconds, { onTick, onDone })` runs the timer, and your app grants the reward and
 reports `reward`. `openAdLink` opens `t.me` links inside Telegram when running as a Mini App.
 
@@ -176,7 +200,8 @@ checkout of this repository with `litfass/server` as the working directory. The 
 ## Manager on the site
 
 The MilitärNews site (`frontend/` in the militaernews/mn-sv repository) has the manager at `/litfass`: adverts (create,
-edit, boost, delete), placements (free adverts, price per click, boost only) and statistics.
+edit, boost, delete; video post links, A/B English creative, join tasks), placements (free adverts, price per click
+1–1000 Stars with 1 as default, boost only) and statistics. Boosts cost 20 Stars for 7 days.
 
 - **Sign-in.** The page uses the site's own login. Signed-out visitors see a short intro and a sign-in
   link. Adverts, placements and Stars are tied to the account id: Telegram accounts use their Telegram
@@ -206,6 +231,7 @@ bun test src                # web package
 bun install && bun run build  # dist/ is committed so git installs need no build step
 ```
 
-CI runs the web, Python and server tests and validates the example feed against the schema.
+CI and release workflows test the web, Python package and server, and validate the example feed
+against the schema.
 
 MIT licensed.
