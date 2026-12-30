@@ -50,6 +50,10 @@ CREATE TABLE IF NOT EXISTS stats (
     count INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (day, ad_id, publisher_id, event)
 );
+-- The publisher and advert reports filter by one of these; the primary key
+-- starts with the day and cannot serve them.
+CREATE INDEX IF NOT EXISTS stats_publisher_day ON stats (publisher_id, day);
+CREATE INDEX IF NOT EXISTS stats_ad_day ON stats (ad_id, day);
 CREATE TABLE IF NOT EXISTS publishers (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     key TEXT NOT NULL UNIQUE,
@@ -187,8 +191,17 @@ class Store:
         return ad
 
     def list_ads(self) -> list[dict]:
-        ids = [row["id"] for row in self.db.execute("SELECT id FROM ads ORDER BY created_at")]
-        return [ad for ad in (self.get_ad(ad_id) for ad_id in ids) if ad]
+        # Two queries for all ads instead of two per ad: the feed and the stats
+        # pages list every ad on each request.
+        ads = [_decode(row) for row in self.db.execute("SELECT * FROM ads ORDER BY created_at")]
+        texts: dict[str, dict] = {}
+        for row in self.db.execute("SELECT * FROM ad_texts ORDER BY lang"):
+            texts.setdefault(row["ad_id"], {})[row["lang"]] = {
+                "title": row["title"], "body": row["body"], "cta": row["cta"],
+            }
+        for ad in ads:
+            ad["text"] = texts.get(ad["id"], {})
+        return ads
 
     def delete_ad(self, ad_id: str) -> None:
         with self.db:

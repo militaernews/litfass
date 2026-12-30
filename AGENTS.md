@@ -1,23 +1,12 @@
 # AGENTS.md
 
-## Commit messages
+litfass is its own repository. The commit format is `type(scope): Description` (scope `litfass`),
+English everywhere, no trailing period.
 
-Every commit must use this exact format:
-
-```
-type(scope): What was changed
-```
-
-- `type` is one of: `feat`, `fix`, `docs`, `style`, `refactor`, `test`, `chore`, `build`, `ci`.
-- `scope` is required and names the affected area (for example `site`, `server`, `bot`, `guide`, `stats`, `deps`, `monorepo`).
-- The description starts with a capital letter, is one line, and says what changed in the past tense or imperative: `Add`, `Fix`, `Move`, `Remove`, `Update`.
-- No merge-style or free-form messages such as `update`, `wip`, or `fix stuff`.
-
-Examples:
-
-```
-feat(stats): Add 90-day range and CTR comparison
-fix(nav): Correct bottom-tab icon sizes
-docs(guide): Split setup steps into a three-card wizard
-chore(deps): Bump dependencies and pin TypeScript 6.0.3
-```
+- `src/` is the web package; rebuild `dist/` with `bun run build` after changing it and commit `dist/`.
+- `python/` and `server/` have their own pytest suites; run them from the repository root:
+  `cd python && python3 -m pytest -q` and `cd server && python3 -m pytest -q`.
+- The manager UI is part of the MilitärNews site in `frontend/src/routes/litfass/`; there is no
+  separate site here.
+- The Python server gets its shared strings from `ptb-kit` (keep `server/requirements.txt` on the
+  latest release).

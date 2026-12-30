@@ -179,7 +179,10 @@ async def send_ad(bot, chat_id: int, ad: Ad, lang: str | None = None, label: str
         return await bot.send_animation(chat_id, ad.video, caption=caption, parse_mode="HTML", reply_markup=markup, **kwargs)
     if ad.image:
         return await bot.send_photo(chat_id, ad.image, caption=caption, parse_mode="HTML", reply_markup=markup, **kwargs)
-    return await bot.send_message(chat_id, caption, parse_mode="HTML", reply_markup=markup, disable_web_page_preview=True, **kwargs)
+    from telegram import LinkPreviewOptions
+
+    return await bot.send_message(chat_id, caption, parse_mode="HTML", reply_markup=markup,
+                                  link_preview_options=LinkPreviewOptions(is_disabled=True), **kwargs)
 
 
 @dataclass

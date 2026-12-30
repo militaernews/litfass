@@ -1,13 +1,7 @@
 node_modules/
-.svelte-kit/
 __pycache__/
 *.egg-info/
 .pytest_cache/
-build/
 .env
 server/data/
-site/litfass.js
-
-site/src/lib/paraglide/
-
-site/project.inlang/cache/
+python/build/

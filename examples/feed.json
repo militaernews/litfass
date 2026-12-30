@@ -6,11 +6,7 @@
 			"id": "example-channel",
 			"emoji": "📰",
 			"url": "https://t.me/telegram",
-			"placements": [
-				"rewarded",
-				"banner",
-				"chat"
-			],
+			"placements": ["rewarded", "banner", "chat"],
 			"weight": 2,
 			"text": {
 				"en": {
@@ -24,10 +20,7 @@
 					"cta": "Kanal öffnen"
 				}
 			},
-			"categories": [
-				"news",
-				"military"
-			],
+			"categories": ["news", "military"],
 			"style": {
 				"variant": "card",
 				"background": "#4b5320",

@@ -3,7 +3,9 @@
 Environment: LITFASS_TOKEN (the bot token), LITFASS_ADMIN_IDS (comma-separated Telegram user ids),
 LITFASS_PUBLIC_URL (where the feed server is reachable from outside, without a trailing slash),
 LITFASS_DB (SQLite file, default data/litfass.db), LITFASS_PORT (default 3792) and LITFASS_STATS_TOKEN
-(a secret that unlocks GET /v1/admin/stats for admin dashboards; unset disables it).
+(a secret that unlocks GET /v1/admin/stats for admin dashboards; unset disables it) and
+LITFASS_SITE_TOKEN (shared with the MilitärNews site, which forwards its signed-in users; unset
+disables that path).
 """
 
 from __future__ import annotations
@@ -49,7 +51,15 @@ async def main() -> None:
     register_handlers(app)
 
     runner = web.AppRunner(
-        make_app(store, app.bot, public_url, os.getenv("LITFASS_STATS_TOKEN", ""), token, admins),
+        make_app(
+            store,
+            app.bot,
+            public_url,
+            os.getenv("LITFASS_STATS_TOKEN", ""),
+            token,
+            admins,
+            os.getenv("LITFASS_SITE_TOKEN", ""),
+        ),
         access_log=None,
     )
     async with app:

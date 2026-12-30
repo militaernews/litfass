@@ -1,5 +1,0 @@
-# The feed server and the bot run as long-lived processes outside Vercel.
-python/
-server/
-examples/
-brand/

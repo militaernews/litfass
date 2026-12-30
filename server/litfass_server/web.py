@@ -12,7 +12,7 @@ from aiohttp import web
 from telegram.error import TelegramError
 from telegram import Bot
 
-from litfass_server.api import handle as handle_ui, verify_init_data
+from litfass_server.api import authenticate, handle as handle_ui
 from litfass_server.feed import build_feed
 from litfass_server.pricing import CLICK_STARS
 from litfass_server.video import serve as serve_video
@@ -38,6 +38,7 @@ def make_app(
     stats_token: str = "",
     token: str = "",
     admins: set[int] | None = None,
+    site_token: str = "",
 ) -> web.Application:
     images: dict[tuple[str, int], bytes] = {}
     budget: dict[str, list] = defaultdict(lambda: [0.0, 0])
@@ -107,11 +108,11 @@ def make_app(
         return web.json_response(network_report(store), headers={"Cache-Control": "no-store"}, dumps=lambda d: json.dumps(d, ensure_ascii=False))
 
     async def ui(request: web.Request) -> web.Response:
-        return await handle_ui(store, admins or set(), token, request)
+        return await handle_ui(store, admins or set(), token, request, site_token)
 
     async def verify_task(request: web.Request) -> web.Response:
         """Checks a join task with getChatMember before counting the reward."""
-        init = verify_init_data(request.headers.get("x-telegram-init-data"), token)
+        init = authenticate(request.headers, token, site_token)
         if init is None:
             return web.json_response({"error": "unauthorized"}, status=401, headers=CORS)
         try:

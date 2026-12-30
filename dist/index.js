@@ -66,7 +66,8 @@ export function parseAd(value) {
         return null;
     if (ad.emoji !== undefined && typeof ad.emoji !== 'string')
         return null;
-    if (ad.categories !== undefined && (!Array.isArray(ad.categories) || !ad.categories.every((c) => typeof c === 'string'))) {
+    if (ad.categories !== undefined &&
+        (!Array.isArray(ad.categories) || !ad.categories.every((c) => typeof c === 'string'))) {
         return null;
     }
     const style = parseStyle(ad.style);
@@ -85,7 +86,9 @@ export function parseFeed(value) {
 }
 /** An advert without categories fits everywhere, as does a placement without categories */
 export function fitsCategories(ad, categories) {
-    return !ad.categories?.length || !categories?.length || ad.categories.some((c) => categories.includes(c));
+    return (!ad.categories?.length ||
+        !categories?.length ||
+        ad.categories.some((c) => categories.includes(c)));
 }
 /** The adverts that may run in a placement right now */
 export function activeAds(feed, placement, now = new Date()) {
@@ -237,7 +240,12 @@ export function createReporter(url, options = {}) {
         const body = JSON.stringify({ events: queue.splice(0, 50) });
         const beacon = globalThis.navigator?.sendBeacon?.bind(globalThis.navigator);
         if (!beacon?.(url, new Blob([body], { type: 'text/plain' }))) {
-            void fetch(url, { method: 'POST', body, keepalive: true, headers: { 'Content-Type': 'text/plain' } }).catch(() => { });
+            void fetch(url, {
+                method: 'POST',
+                body,
+                keepalive: true,
+                headers: { 'Content-Type': 'text/plain' }
+            }).catch(() => { });
         }
         if (queue.length)
             timer = setTimeout(flush, 0);
@@ -547,12 +555,14 @@ export function showTaskInterstitial(ad, options) {
                 options.onDone?.();
             }
             else {
-                error.textContent = options.labels?.notJoined ?? 'Not a member yet — join the channel and try again.';
+                error.textContent =
+                    options.labels?.notJoined ?? 'Not a member yet — join the channel and try again.';
                 verify.disabled = false;
             }
         }
         catch {
-            error.textContent = options.labels?.botMissing ?? 'The bot must be a member of that chat to verify.';
+            error.textContent =
+                options.labels?.botMissing ?? 'The bot must be a member of that chat to verify.';
             verify.disabled = false;
         }
     });

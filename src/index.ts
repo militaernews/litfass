@@ -77,9 +77,11 @@ function parseStyle(value: unknown): AdStyle | null {
 	if (!value || typeof value !== 'object') return null;
 	const raw = value as Record<string, unknown>;
 	const style: AdStyle = {};
-	if (VARIANTS.includes(raw.variant as AdStyle['variant'] & string)) style.variant = raw.variant as AdStyle['variant'];
+	if (VARIANTS.includes(raw.variant as AdStyle['variant'] & string))
+		style.variant = raw.variant as AdStyle['variant'];
 	for (const key of ['background', 'color', 'accent'] as const) {
-		if (typeof raw[key] === 'string' && COLOR.test(raw[key] as string)) style[key] = raw[key] as string;
+		if (typeof raw[key] === 'string' && COLOR.test(raw[key] as string))
+			style[key] = raw[key] as string;
 	}
 	return Object.keys(style).length ? style : null;
 }
@@ -102,7 +104,8 @@ export function parseAd(value: unknown): Ad | null {
 		return null;
 	}
 	if (ad.image !== undefined && typeof ad.image !== 'string') return null;
-	if (ad.video !== undefined && (typeof ad.video !== 'string' || !/^https:\/\//.test(ad.video))) return null;
+	if (ad.video !== undefined && (typeof ad.video !== 'string' || !/^https:\/\//.test(ad.video)))
+		return null;
 	if (ad.videoKind !== undefined && ad.videoKind !== 'video' && ad.videoKind !== 'gif') return null;
 	if (
 		ad.task !== undefined &&
@@ -112,7 +115,10 @@ export function parseAd(value: unknown): Ad | null {
 	)
 		return null;
 	if (ad.emoji !== undefined && typeof ad.emoji !== 'string') return null;
-	if (ad.categories !== undefined && (!Array.isArray(ad.categories) || !ad.categories.every((c) => typeof c === 'string'))) {
+	if (
+		ad.categories !== undefined &&
+		(!Array.isArray(ad.categories) || !ad.categories.every((c) => typeof c === 'string'))
+	) {
 		return null;
 	}
 	const style = parseStyle(ad.style);
@@ -143,7 +149,11 @@ export interface PickOptions {
 
 /** An advert without categories fits everywhere, as does a placement without categories */
 export function fitsCategories(ad: Ad, categories?: readonly string[]): boolean {
-	return !ad.categories?.length || !categories?.length || ad.categories.some((c) => categories.includes(c));
+	return (
+		!ad.categories?.length ||
+		!categories?.length ||
+		ad.categories.some((c) => categories.includes(c))
+	);
 }
 
 /** The adverts that may run in a placement right now */
@@ -160,7 +170,9 @@ export function activeAds(feed: Feed, placement: Placement, now: Date = new Date
 
 /** A weighted random advert; falls back to excluded ones rather than showing nothing */
 export function pickAd(feed: Feed, options: PickOptions): Ad | null {
-	const active = activeAds(feed, options.placement, options.now).filter((ad) => fitsCategories(ad, options.categories));
+	const active = activeAds(feed, options.placement, options.now).filter((ad) =>
+		fitsCategories(ad, options.categories)
+	);
 	const fresh = active.filter((ad) => !options.exclude?.includes(ad.id));
 	const pool = fresh.length ? fresh : active;
 	const total = pool.reduce((sum, ad) => sum + (ad.weight ?? 1), 0);
@@ -207,7 +219,8 @@ export function frequencyCap(options: {
 		let views = memory;
 		try {
 			const raw = options.storage?.getItem(options.key);
-			if (raw) views = (JSON.parse(raw) as unknown[]).filter((v): v is number => typeof v === 'number');
+			if (raw)
+				views = (JSON.parse(raw) as unknown[]).filter((v): v is number => typeof v === 'number');
 		} catch {
 			// fall back to memory
 		}
@@ -325,9 +338,16 @@ export function createReporter(url: string, options: { flushMs?: number } = {}) 
 		timer = undefined;
 		if (!queue.length) return;
 		const body = JSON.stringify({ events: queue.splice(0, 50) });
-		const beacon = (globalThis.navigator as Navigator | undefined)?.sendBeacon?.bind(globalThis.navigator);
+		const beacon = (globalThis.navigator as Navigator | undefined)?.sendBeacon?.bind(
+			globalThis.navigator
+		);
 		if (!beacon?.(url, new Blob([body], { type: 'text/plain' }))) {
-			void fetch(url, { method: 'POST', body, keepalive: true, headers: { 'Content-Type': 'text/plain' } }).catch(() => {});
+			void fetch(url, {
+				method: 'POST',
+				body,
+				keepalive: true,
+				headers: { 'Content-Type': 'text/plain' }
+			}).catch(() => {});
 		}
 		if (queue.length) timer = setTimeout(flush, 0);
 	};
@@ -397,7 +417,13 @@ export function adStyleVars(style?: AdStyle): Record<string, string> {
  */
 export function renderAd(
 	ad: Ad,
-	options: { lang?: string; label?: string; variant?: AdStyle['variant']; onClick?: (ad: Ad) => void; doc?: Document } = {}
+	options: {
+		lang?: string;
+		label?: string;
+		variant?: AdStyle['variant'];
+		onClick?: (ad: Ad) => void;
+		doc?: Document;
+	} = {}
 ): HTMLElement {
 	const doc = options.doc ?? document;
 	const text = localize(ad, options.lang ?? doc.documentElement.lang ?? 'en');
@@ -405,7 +431,8 @@ export function renderAd(
 	const root = doc.createElement('aside');
 	root.className = `litfass-ad litfass-ad--${variant}`;
 	root.dataset.adId = ad.id;
-	for (const [name, value] of Object.entries(adStyleVars(ad.style))) root.style.setProperty(name, value);
+	for (const [name, value] of Object.entries(adStyleVars(ad.style)))
+		root.style.setProperty(name, value);
 	const el = (tag: string, cls: string, content?: string) => {
 		const node = doc.createElement(tag);
 		node.className = cls;
@@ -446,7 +473,10 @@ export function renderAd(
 		root.append(media);
 	}
 	const body = el('div', 'litfass-ad__body');
-	body.append(el('strong', 'litfass-ad__title', text.title), el('span', 'litfass-ad__text', text.body));
+	body.append(
+		el('strong', 'litfass-ad__title', text.title),
+		el('span', 'litfass-ad__text', text.body)
+	);
 	const cta = el('button', 'litfass-ad__cta', text.cta) as HTMLButtonElement;
 	cta.type = 'button';
 	cta.addEventListener('click', () => {
@@ -484,7 +514,8 @@ export function showInterstitial(ad: Ad, options: InterstitialOptions = {}): HTM
 
 	const card = doc.createElement('div');
 	card.className = 'litfass-interstitial__card';
-	for (const [name, value] of Object.entries(adStyleVars(ad.style))) card.style.setProperty(name, value);
+	for (const [name, value] of Object.entries(adStyleVars(ad.style)))
+		card.style.setProperty(name, value);
 
 	const label = doc.createElement('span');
 	label.className = 'litfass-interstitial__label';
@@ -602,7 +633,8 @@ export function showTaskInterstitial(ad: Ad, options: TaskInterstitialOptions): 
 
 	const card = doc.createElement('div');
 	card.className = 'litfass-interstitial__card';
-	for (const [name, value] of Object.entries(adStyleVars(ad.style))) card.style.setProperty(name, value);
+	for (const [name, value] of Object.entries(adStyleVars(ad.style)))
+		card.style.setProperty(name, value);
 
 	const label = doc.createElement('span');
 	label.className = 'litfass-interstitial__label';
@@ -667,11 +699,13 @@ export function showTaskInterstitial(ad: Ad, options: TaskInterstitialOptions): 
 				overlay.remove();
 				options.onDone?.();
 			} else {
-				error.textContent = options.labels?.notJoined ?? 'Not a member yet — join the channel and try again.';
+				error.textContent =
+					options.labels?.notJoined ?? 'Not a member yet — join the channel and try again.';
 				verify.disabled = false;
 			}
 		} catch {
-			error.textContent = options.labels?.botMissing ?? 'The bot must be a member of that chat to verify.';
+			error.textContent =
+				options.labels?.botMissing ?? 'The bot must be a member of that chat to verify.';
 			verify.disabled = false;
 		}
 	});

@@ -15,7 +15,7 @@ from html import escape
 
 from telegram import InlineKeyboardButton as Button
 from telegram import InlineKeyboardMarkup as Markup
-from telegram import LabeledPrice, Update
+from telegram import LabeledPrice, LinkPreviewOptions, Update
 from telegram.constants import ParseMode
 from telegram.error import TelegramError
 from telegram.ext import (
@@ -290,7 +290,7 @@ async def post_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
     markup = Markup([[Button(text["cta"], url=ad["url"])]])
     try:
         await update.effective_message.reply_text(
-            message, parse_mode=ParseMode.HTML, reply_markup=markup, disable_web_page_preview=True
+            message, parse_mode=ParseMode.HTML, reply_markup=markup, link_preview_options=LinkPreviewOptions(is_disabled=True)
         )
     except TelegramError:
         await update.effective_message.reply_text(t(lg, "post_fail"))
@@ -448,7 +448,7 @@ async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         return
     context.user_data.pop("awaiting", None)
     card, markup = ad_card(c.store.get_ad(target), lg)
-    await message.reply_text(card, parse_mode=ParseMode.HTML, reply_markup=markup, disable_web_page_preview=True)
+    await message.reply_text(card, parse_mode=ParseMode.HTML, reply_markup=markup, link_preview_options=LinkPreviewOptions(is_disabled=True))
 
 
 def apply_ad_input(store: Store, ad: dict, kind: str, text: str, lang: str = "en") -> str | None:
@@ -518,7 +518,7 @@ async def on_photo(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     c.store.update_ad(ad["id"], image_file_id=photo.file_id, image_rev=ad["image_rev"] + 1)
     context.user_data.pop("awaiting", None)
     card, markup = ad_card(c.store.get_ad(ad["id"]), lang(update))
-    await update.effective_message.reply_text(card, parse_mode=ParseMode.HTML, reply_markup=markup, disable_web_page_preview=True)
+    await update.effective_message.reply_text(card, parse_mode=ParseMode.HTML, reply_markup=markup, link_preview_options=LinkPreviewOptions(is_disabled=True))
 
 
 # Buttons ------------------------------------------------------------------------------------------
@@ -532,7 +532,7 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     lg = lang_of(query.from_user)
 
     async def show(text: str, markup: Markup | None = None) -> None:
-        await query.edit_message_text(text, parse_mode=ParseMode.HTML, reply_markup=markup, disable_web_page_preview=True)
+        await query.edit_message_text(text, parse_mode=ParseMode.HTML, reply_markup=markup, link_preview_options=LinkPreviewOptions(is_disabled=True))
 
     async def ask(kind: str, target, prompt: str) -> None:
         context.user_data["awaiting"] = (kind, target)

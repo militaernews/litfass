@@ -1,12 +1,30 @@
 import { describe, expect, test } from 'bun:test';
-import { activeAds, frequencyCap, localize, parseAd, parseFeed, pickAd, type CapStorage } from './index';
+import {
+	activeAds,
+	frequencyCap,
+	localize,
+	parseAd,
+	parseFeed,
+	pickAd,
+	type CapStorage
+} from './index';
 
 test('video ads keep their playable media', () => {
-	const ad = parseAd({ id: 'v', url: 'https://x.example', video: 'https://t.me/channel/1', videoKind: 'gif', text: { en: text } });
+	const ad = parseAd({
+		id: 'v',
+		url: 'https://x.example',
+		video: 'https://t.me/channel/1',
+		videoKind: 'gif',
+		text: { en: text }
+	});
 	expect(ad?.video).toBe('https://t.me/channel/1');
 	expect(ad?.videoKind).toBe('gif');
-	expect(parseAd({ id: 'v', url: 'https://x.example', video: 'http://x', text: { en: text } })).toBeNull();
-	expect(parseAd({ id: 'v', url: 'https://x.example', videoKind: 'bad', text: { en: text } })).toBeNull();
+	expect(
+		parseAd({ id: 'v', url: 'https://x.example', video: 'http://x', text: { en: text } })
+	).toBeNull();
+	expect(
+		parseAd({ id: 'v', url: 'https://x.example', videoKind: 'bad', text: { en: text } })
+	).toBeNull();
 	const task = parseAd({
 		id: 't',
 		url: 'https://x.example',
@@ -14,14 +32,25 @@ test('video ads keep their playable media', () => {
 		text: { en: text }
 	});
 	expect(task?.task?.chat).toBe('@channel');
-	expect(parseAd({ id: 't', url: 'https://x.example', task: { type: 'skip', chat: '@x' }, text: { en: text } })).toBeNull();
+	expect(
+		parseAd({
+			id: 't',
+			url: 'https://x.example',
+			task: { type: 'skip', chat: '@x' },
+			text: { en: text }
+		})
+	).toBeNull();
 });
 
 const text = { title: 'T', body: 'B', cta: 'Go' };
 const feed = parseFeed({
 	version: 1,
 	ads: [
-		{ id: 'a', url: 'https://t.me/a', text: { en: text, de: { title: 'D', body: 'B', cta: 'Los' } } },
+		{
+			id: 'a',
+			url: 'https://t.me/a',
+			text: { en: text, de: { title: 'D', body: 'B', cta: 'Los' } }
+		},
 		{ id: 'b', url: 'https://t.me/b', text: { en: text }, placements: ['chat'] },
 		{ id: 'c', url: 'https://t.me/c', text: { en: text }, end: '2026-01-01' },
 		{ id: 'off', url: 'https://t.me/x', text: { en: text }, weight: 0 },
@@ -63,7 +92,10 @@ test('localize falls back to the base language and English', () => {
 
 describe('frequencyCap', () => {
 	const store = new Map<string, string>();
-	const storage: CapStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => void store.set(k, v) };
+	const storage: CapStorage = {
+		getItem: (k) => store.get(k) ?? null,
+		setItem: (k, v) => void store.set(k, v)
+	};
 	test('limits views per window', () => {
 		const cap = frequencyCap({ key: 'k', max: 2, windowMs: 1000, storage });
 		const t0 = new Date(0);
@@ -98,8 +130,13 @@ describe('v0.2', () => {
 			style: { variant: 'poster', background: '#000', color: 'red;}body{x', accent: '#ff0000' }
 		});
 		expect(ad?.style).toEqual({ variant: 'poster', background: '#000', accent: '#ff0000' });
-		expect(adStyleVars(ad?.style)).toEqual({ '--litfass-bg': '#000', '--litfass-accent': '#ff0000' });
-		expect(eventUrl('https://x.example/litfass/v1/feed/abc?x=1')).toBe('https://x.example/litfass/v1/event/abc');
+		expect(adStyleVars(ad?.style)).toEqual({
+			'--litfass-bg': '#000',
+			'--litfass-accent': '#ff0000'
+		});
+		expect(eventUrl('https://x.example/litfass/v1/feed/abc?x=1')).toBe(
+			'https://x.example/litfass/v1/event/abc'
+		);
 	});
 
 	test('pickAd matches categories', async () => {
@@ -118,7 +155,10 @@ describe('v0.2', () => {
 		const failing = (async () => {
 			throw new Error('offline');
 		}) as unknown as typeof fetch;
-		const feed = await fetchFeed('https://x/v1/feed/k', { fetch: failing, fallback: { ads: [{ id: 'f', url: 'https://t.me/f', text: { en: text } }] } });
+		const feed = await fetchFeed('https://x/v1/feed/k', {
+			fetch: failing,
+			fallback: { ads: [{ id: 'f', url: 'https://t.me/f', text: { en: text } }] }
+		});
 		expect(feed.ads.map((ad) => ad.id)).toEqual(['f']);
 	});
 });

@@ -1,12 +1,9 @@
 {
 	"$schema": "https://json-schema.org/draft/2020-12/schema",
-	"$id": "https://github.com/militaernews/litfass/feed.schema.json",
+	"$id": "https://github.com/militaernews/mn-sv/blob/main/litfass/feed.schema.json",
 	"title": "litfass feed",
 	"type": "object",
-	"required": [
-		"version",
-		"ads"
-	],
+	"required": ["version", "ads"],
 	"properties": {
 		"$schema": {
 			"type": "string"
@@ -18,11 +15,7 @@
 			"type": "array",
 			"items": {
 				"type": "object",
-				"required": [
-					"id",
-					"url",
-					"text"
-				],
+				"required": ["id", "url", "text"],
 				"properties": {
 					"id": {
 						"type": "string",
@@ -37,17 +30,11 @@
 						"pattern": "^https://"
 					},
 					"videoKind": {
-						"enum": [
-							"video",
-							"gif"
-						]
+						"enum": ["video", "gif"]
 					},
 					"task": {
 						"type": "object",
-						"required": [
-							"type",
-							"chat"
-						],
+						"required": ["type", "chat"],
 						"properties": {
 							"type": {
 								"const": "join"
@@ -60,11 +47,7 @@
 					"placements": {
 						"type": "array",
 						"items": {
-							"enum": [
-								"rewarded",
-								"banner",
-								"chat"
-							]
+							"enum": ["rewarded", "banner", "chat"]
 						}
 					},
 					"weight": {
@@ -87,16 +70,10 @@
 					},
 					"text": {
 						"type": "object",
-						"required": [
-							"en"
-						],
+						"required": ["en"],
 						"additionalProperties": {
 							"type": "object",
-							"required": [
-								"title",
-								"body",
-								"cta"
-							],
+							"required": ["title", "body", "cta"],
 							"properties": {
 								"title": {
 									"type": "string",
@@ -123,11 +100,7 @@
 						"type": "object",
 						"properties": {
 							"variant": {
-								"enum": [
-									"card",
-									"banner",
-									"poster"
-								]
+								"enum": ["card", "banner", "poster"]
 							},
 							"background": {
 								"type": "string",
