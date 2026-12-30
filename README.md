@@ -125,7 +125,7 @@ Routes also answer under `/litfass/…` for reverse proxies that keep the prefix
 Released versions install from the GitHub releases of this repository (tags `v…`):
 
 ```sh
-bun add https://github.com/militaernews/litfass/releases/download/v0.3.0/militaernews-litfass-0.3.0.tgz
+bun add https://github.com/militaernews/litfass/releases/download/v0.3.1/militaernews-litfass-0.3.1.tgz
 ```
 
 ```ts
@@ -164,7 +164,7 @@ Nothing is logged, but if you want to avoid even that, fetch the feed (and send 
 ## Telegram bots
 
 ```sh
-pip install "litfass[telegram] @ https://github.com/militaernews/litfass/releases/download/v0.3.0/litfass-0.3.0.tar.gz"   # no git needed
+pip install "litfass[telegram] @ https://github.com/militaernews/litfass/releases/download/v0.3.1/litfass-0.3.1.tar.gz"   # no git needed
 ```
 
 ```python
