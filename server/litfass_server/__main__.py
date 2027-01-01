@@ -3,9 +3,10 @@
 Environment: LITFASS_TOKEN (the bot token), LITFASS_ADMIN_IDS (comma-separated Telegram user ids),
 LITFASS_PUBLIC_URL (where the feed server is reachable from outside, without a trailing slash),
 LITFASS_DB (SQLite file, default data/litfass.db), LITFASS_PORT (default 3792) and LITFASS_STATS_TOKEN
-(a secret that unlocks GET /v1/admin/stats for admin dashboards; unset disables it) and
+(a secret that unlocks GET /v1/admin/stats for admin dashboards; unset disables it),
 LITFASS_SITE_TOKEN (shared with the MilitärNews site, which forwards its signed-in users; unset
-disables that path).
+disables that path) and LITFASS_CHANNEL_ID (channel for admin advert posts; falls back to
+CHANNEL_MAIN and is unset by default, which disables the channel advert flow).
 """
 
 from __future__ import annotations
@@ -44,10 +45,12 @@ async def main() -> None:
     token = os.environ["LITFASS_TOKEN"]
     admins = {int(part) for part in os.getenv("LITFASS_ADMIN_IDS", "").split(",") if part.strip()}
     public_url = os.environ["LITFASS_PUBLIC_URL"].rstrip("/")
+    channel_raw = os.getenv("LITFASS_CHANNEL_ID") or os.getenv("CHANNEL_MAIN")
+    channel_id = int(channel_raw.strip()) if channel_raw and channel_raw.strip() else None
     store = Store(os.getenv("LITFASS_DB", "data/litfass.db"))
 
     app = Application.builder().token(token).build()
-    app.bot_data["litfass"] = Ctx(store, admins, public_url)
+    app.bot_data["litfass"] = Ctx(store, admins, public_url, channel_id)
     register_handlers(app)
 
     runner = web.AppRunner(

@@ -40,15 +40,17 @@ logger = logging.getLogger(__name__)
 HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
 LANG = re.compile(r"^[a-z]{2}(-[A-Za-z]{2})?$")
 MAX_TEXT = {"title": 60, "body": 200, "cta": 30}
+CHANNEL_AD = "channel_ad"
 
 
 class Ctx:
     """What the handlers share, attached to the application's bot_data."""
 
-    def __init__(self, store: Store, admins: set[int], public_url: str) -> None:
+    def __init__(self, store: Store, admins: set[int], public_url: str, channel_id: int | None = None) -> None:
         self.store = store
         self.admins = admins
         self.public_url = public_url
+        self.channel_id = channel_id
 
 
 def ctx(context: ContextTypes.DEFAULT_TYPE) -> Ctx:
@@ -255,6 +257,7 @@ async def menu_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
 async def cancel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     context.user_data.pop("awaiting", None)
     context.user_data.pop("draft", None)
+    context.user_data.pop(CHANNEL_AD, None)
     await update.effective_message.reply_text(t(lang(update), "cancelled"))
 
 
@@ -271,6 +274,7 @@ async def campaigns_command(update: Update, context: ContextTypes.DEFAULT_TYPE) 
 
 
 async def newad_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    context.user_data.pop(CHANNEL_AD, None)
     context.user_data["awaiting"] = ("new_url", None)
     await update.effective_message.reply_text(t(lang(update), "ask_new_url"))
 
@@ -297,6 +301,7 @@ async def post_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
 
 
 async def register_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    context.user_data.pop(CHANNEL_AD, None)
     context.user_data["awaiting"] = ("pub_name", None)
     await update.effective_message.reply_text(t(lang(update), "ask_pub_name"))
 
@@ -382,6 +387,133 @@ async def send_publishers(update: Update, context: ContextTypes.DEFAULT_TYPE, pu
     await update.effective_message.reply_text(t(lang(update), "n_placements", n=len(publishers)), parse_mode=ParseMode.HTML, reply_markup=Markup(rows))
 
 
+# Channel adverts ----------------------------------------------------------------------------------
+
+
+def channel_markup(state: dict) -> Markup | None:
+    if state.get("button") and state.get("url"):
+        return Markup([[Button(state["button"], url=state["url"])]])
+    return None
+
+
+async def reply_channel_ad(message, state: dict, markup: Markup | None):
+    media = state.get("media")
+    text = state["text"]
+    if media:
+        if media["kind"] == "animation":
+            return await message.reply_animation(media["file_id"], caption=text, parse_mode=ParseMode.HTML, reply_markup=markup)
+        if media["kind"] == "video":
+            return await message.reply_video(media["file_id"], caption=text, parse_mode=ParseMode.HTML, reply_markup=markup)
+        return await message.reply_photo(media["file_id"], caption=text, parse_mode=ParseMode.HTML, reply_markup=markup)
+    return await message.reply_text(
+        text, parse_mode=ParseMode.HTML, reply_markup=markup, link_preview_options=LinkPreviewOptions(is_disabled=True)
+    )
+
+
+async def send_channel_ad(bot, chat_id: int, state: dict, markup: Markup | None):
+    media = state.get("media")
+    text = state["text"]
+    if media:
+        if media["kind"] == "animation":
+            return await bot.send_animation(chat_id, media["file_id"], caption=text, parse_mode=ParseMode.HTML, reply_markup=markup)
+        if media["kind"] == "video":
+            return await bot.send_video(chat_id, media["file_id"], caption=text, parse_mode=ParseMode.HTML, reply_markup=markup)
+        return await bot.send_photo(chat_id, media["file_id"], caption=text, parse_mode=ParseMode.HTML, reply_markup=markup)
+    return await bot.send_message(
+        chat_id,
+        text,
+        parse_mode=ParseMode.HTML,
+        reply_markup=markup,
+        link_preview_options=LinkPreviewOptions(is_disabled=True),
+    )
+
+
+async def send_channel_preview(update: Update, state: dict, lg: str) -> None:
+    try:
+        await reply_channel_ad(update.effective_message, state, channel_markup(state))
+    except TelegramError as error:
+        await update.effective_message.reply_text(
+            t(lg, "ad_preview_error", error=escape(str(error))), parse_mode=ParseMode.HTML
+        )
+    await update.effective_message.reply_text(t(lg, "ad_preview_question"))
+
+
+async def add_advertisement_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    lg = lang(update)
+    if not is_admin(context, update.effective_user.id):
+        await update.effective_message.reply_text(t(lg, "admin_only"))
+        return
+    if ctx(context).channel_id is None:
+        await update.effective_message.reply_text(t(lg, "ad_channel_missing"))
+        return
+    context.user_data.pop("awaiting", None)
+    context.user_data.pop("draft", None)
+    context.user_data[CHANNEL_AD] = {"media": None, "text": None, "button": None, "url": None, "step": "media"}
+    await update.effective_message.reply_text(t(lg, "ad_start"))
+
+
+async def channel_skip(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    state = context.user_data.get(CHANNEL_AD)
+    if not state:
+        return
+    lg = lang(update)
+    if state["step"] == "media":
+        state["step"] = "text"
+        await update.effective_message.reply_text(t(lg, "ad_skip_media"))
+        return
+    if state["step"] == "button":
+        state["button"] = None
+        state["url"] = None
+        state["step"] = "save"
+        await send_channel_preview(update, state, lg)
+        return
+    await update.effective_message.reply_text(t(lg, "e_unexpected"))
+
+
+async def channel_save(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    state = context.user_data.get(CHANNEL_AD)
+    if not state or state.get("step") != "save":
+        return
+    c = ctx(context)
+    lg = lang(update)
+    if c.channel_id is None:
+        await update.effective_message.reply_text(t(lg, "ad_channel_missing"))
+        return
+    try:
+        message = await send_channel_ad(context.bot, c.channel_id, state, channel_markup(state))
+    except TelegramError as error:
+        await update.effective_message.reply_text(
+            t(lg, "ad_save_error", error=escape(str(error))), parse_mode=ParseMode.HTML
+        )
+        return
+    context.user_data.pop(CHANNEL_AD, None)
+    try:
+        await message.pin()
+    except TelegramError as error:
+        await update.effective_message.reply_text(
+            t(lg, "ad_saved_unpinned", error=escape(str(error))), parse_mode=ParseMode.HTML
+        )
+        return
+    await update.effective_message.reply_text(t(lg, "ad_saved"))
+
+
+async def set_channel_media(update: Update, context: ContextTypes.DEFAULT_TYPE, kind: str, file_id: str) -> None:
+    state = context.user_data.get(CHANNEL_AD)
+    if not state or state.get("step") != "media":
+        return
+    state["media"] = {"kind": kind, "file_id": file_id}
+    state["step"] = "text"
+    await update.effective_message.reply_text(t(lang(update), "ad_ask_text"))
+
+
+async def on_channel_media(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    message = update.effective_message
+    if message.video:
+        await set_channel_media(update, context, "video", message.video.file_id)
+    elif message.animation:
+        await set_channel_media(update, context, "animation", message.animation.file_id)
+
+
 # Free-text input ----------------------------------------------------------------------------------
 
 # What each free-text answer is asked with (text keys in texts.py)
@@ -389,6 +521,10 @@ PROMPTS = {"texts": "p_texts", "url": "p_url", "emoji": "p_emoji", "colors": "p_
 
 
 async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    state = context.user_data.get(CHANNEL_AD)
+    if state:
+        await on_channel_text(update, context, state)
+        return
     awaiting = context.user_data.get("awaiting")
     if not awaiting:
         return
@@ -451,6 +587,39 @@ async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     await message.reply_text(card, parse_mode=ParseMode.HTML, reply_markup=markup, link_preview_options=LinkPreviewOptions(is_disabled=True))
 
 
+async def on_channel_text(update: Update, context: ContextTypes.DEFAULT_TYPE, state: dict) -> None:
+    message = update.effective_message
+    text = (message.text or "").strip()
+    lg = lang(update)
+    step = state.get("step")
+
+    if step == "text":
+        state["text"] = getattr(message, "text_html_urled", None) or escape(text)
+        state["step"] = "button"
+        await message.reply_text(t(lg, "ad_ask_button"))
+        return
+    if step == "button":
+        if not text:
+            await message.reply_text(t(lg, "e_unexpected"))
+            return
+        state["button"] = text
+        state["step"] = "url"
+        await message.reply_text(t(lg, "ad_ask_url"))
+        return
+    if step == "url":
+        if not text.startswith("https://") or " " in text:
+            await message.reply_text(t(lg, "e_https_retry"))
+            return
+        state["url"] = text
+        state["step"] = "save"
+        await send_channel_preview(update, state, lg)
+        return
+    if step == "save":
+        await message.reply_text(t(lg, "ad_preview_question"))
+        return
+    await message.reply_text(t(lg, "e_unexpected"))
+
+
 def apply_ad_input(store: Store, ad: dict, kind: str, text: str, lang: str = "en") -> str | None:
     """Stores one free-text answer; returns an error message when the input does not fit."""
     if kind == "texts":
@@ -510,6 +679,10 @@ def apply_ad_input(store: Store, ad: dict, kind: str, text: str, lang: str = "en
 
 
 async def on_photo(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    state = context.user_data.get(CHANNEL_AD)
+    if state and state.get("step") == "media" and is_admin(context, update.effective_user.id):
+        await set_channel_media(update, context, "photo", update.effective_message.photo[-1].file_id)
+        return
     awaiting = context.user_data.get("awaiting")
     if not awaiting or awaiting[0] != "image" or not is_admin(context, update.effective_user.id):
         return
@@ -538,6 +711,7 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         await query.edit_message_text(text, parse_mode=ParseMode.HTML, reply_markup=markup, link_preview_options=LinkPreviewOptions(is_disabled=True))
 
     async def ask(kind: str, target, prompt: str) -> None:
+        context.user_data.pop(CHANNEL_AD, None)
         context.user_data["awaiting"] = (kind, target)
         await query.message.reply_text(prompt, parse_mode=ParseMode.HTML)
 
@@ -807,6 +981,11 @@ def register_handlers(app: Application) -> None:
     app.add_handler(CommandHandler("cancel", cancel))
     app.add_handler(CommandHandler(["campaigns", "ads"], campaigns_command))
     app.add_handler(CommandHandler("newad", newad_command))
+    app.add_handler(
+        CommandHandler("add_advertisement", add_advertisement_command, filters=filters.ChatType.PRIVATE)
+    )
+    app.add_handler(CommandHandler("skip", channel_skip, filters=filters.ChatType.PRIVATE))
+    app.add_handler(CommandHandler("save", channel_save, filters=filters.ChatType.PRIVATE))
     app.add_handler(CommandHandler("register", register_command))
     app.add_handler(
         CommandHandler("post", post_command, filters=filters.ChatType.GROUPS | filters.ChatType.CHANNEL)
@@ -821,6 +1000,7 @@ def register_handlers(app: Application) -> None:
     app.add_handler(PreCheckoutQueryHandler(on_pre_checkout))
     app.add_handler(MessageHandler(filters.SUCCESSFUL_PAYMENT, on_successful_payment))
     app.add_handler(CallbackQueryHandler(on_button))
+    app.add_handler(MessageHandler((filters.VIDEO | filters.ANIMATION) & filters.ChatType.PRIVATE, on_channel_media))
     app.add_handler(MessageHandler(filters.PHOTO & filters.ChatType.PRIVATE, on_photo))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND & filters.ChatType.PRIVATE, on_text))
     app.add_error_handler(on_error)

@@ -1,6 +1,6 @@
 {
 	"start": "<b>litfass</b>: Eigenwerbung für Websites, Mini Apps, Bots und Kanäle.\n\n/register – Werbung auf deiner Seite, in deinem Bot oder Kanal zeigen\n/mine – deine Werbeplätze und ihre Feed-URLs\n/stats – wie deine Werbeplätze laufen\n/cancel – die aktuelle Eingabe abbrechen",
-	"start_admin": "<b>Admin</b>\n/ads – Anzeigen verwalten\n/newad – neue Anzeige\n/publishers – alle Werbeplätze\n/stats – wie die Anzeigen laufen",
+	"start_admin": "<b>Admin</b>\n/ads – Anzeigen verwalten\n/newad – neue Anzeige\n/add_advertisement – Kanal-Post erstellen und anheften\n/publishers – alle Werbeplätze\n/stats – wie die Anzeigen laufen",
 	"cancelled": "Abgebrochen.",
 	"ask_new_url": "Schick den Link, zu dem die Anzeige führt (https://…).",
 	"ask_pub_name": "Wie heißt deine Website, dein Bot oder Kanal?",
@@ -147,5 +147,16 @@
 	"command.support": "Support",
 	"post_empty": "Noch keine aktive Anzeige – ein Admin muss zuerst eine veröffentlichen.",
 	"post_fail": "Ich darf hier nicht schreiben. Füge mich als Admin mit „Nachrichten senden“ hinzu.",
-	"command.post": "Aktive Anzeige hier posten"
+	"command.post": "Aktive Anzeige hier posten",
+	"ad_start": "Neue Kanal-Anzeige.\n\nSchick ein Foto, Video oder GIF.\n\nFür nur Text schick /skip.\n\n/cancel verwirft die Anzeige.",
+	"ad_skip_media": "Medium übersprungen.\n\nSchick den Text, der in der Anzeige stehen soll.",
+	"ad_ask_text": "Schick den Text, der in der Anzeige stehen soll.",
+	"ad_ask_button": "Schick die Beschriftung des Buttons unter dem Post.\n\nWenn die Anzeige keinen Button haben soll, schick /skip.",
+	"ad_ask_url": "Schick die URL, auf die der Button verlinken soll (https://…).",
+	"ad_preview_question": "Passt das so?\n\nSchick /save, um die Anzeige zu posten und anzuheften, oder /cancel, um sie zu verwerfen.",
+	"ad_preview_error": "Die Vorschau konnte nicht gesendet werden: <code>{error}</code>",
+	"ad_channel_missing": "Kein Zielkanal konfiguriert. Setze LITFASS_CHANNEL_ID auf dem Server.",
+	"ad_saved": "Die Anzeige wurde im Kanal gepostet und angeheftet.",
+	"ad_saved_unpinned": "Die Anzeige wurde im Kanal gepostet, aber das Anheften ist fehlgeschlagen: <code>{error}</code>",
+	"ad_save_error": "Die Anzeige konnte nicht gepostet werden: <code>{error}</code>\n\nVersuch /save noch einmal oder /cancel."
 }

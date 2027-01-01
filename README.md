@@ -44,6 +44,9 @@ MilitärNews site at `/litfass`.
   alert, sky) or your own colours, as a card, banner or poster. New adverts start paused.
 - `/publishers`: every placement, with block/unblock.
 - `/stats` and the 📊 button on each advert: the same overview, broken down per placement.
+- `/add_advertisement`: build a post for the destination channel (`LITFASS_CHANNEL_ID`, falling back
+  to `CHANNEL_MAIN`): photo, video or GIF (or `/skip` for text only), formatted text, optional inline
+  button, preview, then `/save` posts it to the channel and pins it. `/cancel` discards the draft.
 
 Video post links, join tasks, A/B creatives, Stars activation and click pricing, boosts and
 boost-only placements are managed through the server API and the site's `/litfass` page.
@@ -191,8 +194,9 @@ python -m litfass_server.profile   # once: name, descriptions and the logo as pr
 ```
 
 `LITFASS_DB` (default `data/litfass.db`), `LITFASS_PORT` (default 3792), `LITFASS_STATS_TOKEN` (unlocks
-`/v1/admin/stats`) and `LITFASS_SITE_TOKEN` (lets the site act for its signed-in users, see below) are
-optional.
+`/v1/admin/stats`), `LITFASS_SITE_TOKEN` (lets the site act for its signed-in users, see below) and
+`LITFASS_CHANNEL_ID` (destination channel for `/add_advertisement`, falling back to `CHANNEL_MAIN`;
+unset disables that flow) are optional.
 
 In production the bot and feed server run as one long-lived container on a server, started from a
 checkout of this repository with `litfass/server` as the working directory. The SQLite database in

@@ -1,6 +1,6 @@
 {
 	"start": "<b>litfass</b>: house adverts for websites, Mini Apps, bots and channels.\n\n/register – show adverts in your site, bot or channel\n/mine – your placements and their feed URLs\n/stats – how your placements are doing\n/cancel – stop the current input",
-	"start_admin": "<b>Admin</b>\n/ads – manage adverts\n/newad – create an advert\n/publishers – all placements\n/stats – how the adverts are doing",
+	"start_admin": "<b>Admin</b>\n/ads – manage adverts\n/newad – create an advert\n/add_advertisement – create and pin a channel post\n/publishers – all placements\n/stats – how the adverts are doing",
 	"cancelled": "Cancelled.",
 	"ask_new_url": "Send the link the advert leads to (https://…).",
 	"ask_pub_name": "What is the name of your website, bot or channel?",
@@ -147,5 +147,16 @@
 	"command.support": "Support",
 	"post_empty": "No live advert to post yet — an admin has to publish one first.",
 	"post_fail": "I cannot post here. Add me as an admin with “send messages” permission.",
-	"command.post": "Post a live advert here"
+	"command.post": "Post a live advert here",
+	"ad_start": "New channel advert.\n\nSend a photo, video or GIF.\n\nFor text only, send /skip.\n\n/cancel discards the advert.",
+	"ad_skip_media": "Media skipped.\n\nSend the text that should appear in the advert.",
+	"ad_ask_text": "Send the text that should appear in the advert.",
+	"ad_ask_button": "Send the label of the button below the post.\n\nIf the advert should have no button, send /skip.",
+	"ad_ask_url": "Send the URL the button should link to (https://…).",
+	"ad_preview_question": "Does it look right?\n\nSend /save to post and pin the advert, or /cancel to discard it.",
+	"ad_preview_error": "Could not send the preview: <code>{error}</code>",
+	"ad_channel_missing": "No destination channel is configured. Set LITFASS_CHANNEL_ID on the server.",
+	"ad_saved": "The advert was posted to the channel and pinned.",
+	"ad_saved_unpinned": "The advert was posted to the channel, but pinning failed: <code>{error}</code>",
+	"ad_save_error": "Could not post the advert: <code>{error}</code>\n\nTry /save again or /cancel."
 }
