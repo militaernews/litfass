@@ -1,3 +1,3 @@
 python-telegram-bot[job-queue]==22.8
-aiohttp==3.13.2
+aiohttp==3.14.5
 ptbkit @ https://github.com/militaernews/ptb-kit/archive/refs/tags/v0.4.0.tar.gz

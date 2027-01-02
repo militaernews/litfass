@@ -13,8 +13,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: oven-sh/setup-bun@v2
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2.2.0
         with:
           bun-version: 1.5.0
       - run: bun install --frozen-lockfile
@@ -24,9 +24,9 @@ jobs:
         run: |
           bun run build
           git diff --exit-code -- dist || (echo "::error::dist/ is stale, run 'bun run build' and commit it" && exit 1)
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
-          python-version: '3.13'
+          python-version: '3.14'
       - name: Python package, bot and feed server tests
         run: |
           pip install ./python -r server/requirements.txt pytest pytest-asyncio pytest-aiohttp check-jsonschema
